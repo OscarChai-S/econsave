@@ -1,0 +1,107 @@
+-- Econsave database. In phpMyAdmin: delete the old econsave_db first, then Import this file.
+-- If emoji show as "?", set the import character set to utf-8.
+CREATE DATABASE IF NOT EXISTS econsave_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE econsave_db;
+
+CREATE TABLE users (
+    id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    full_name       VARCHAR(60)  NOT NULL,
+    email           VARCHAR(120) NOT NULL UNIQUE,
+    phone           VARCHAR(15)  NOT NULL,
+    password_hash   VARCHAR(255) NOT NULL,
+    role            ENUM('customer','vendor','staff','admin') NOT NULL DEFAULT 'customer',
+    store_name      VARCHAR(60)  NULL,
+    business_reg_no VARCHAR(12)  NULL,
+    status          ENUM('active','pending','suspended') NOT NULL DEFAULT 'active',
+    suspend_reason  VARCHAR(200) NULL,                   -- shown to the person when they are suspended or rejected
+    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+CREATE TABLE categories (
+    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    slug        VARCHAR(60)  NOT NULL UNIQUE,
+    name        VARCHAR(60)  NOT NULL,
+    icon        VARCHAR(16)  NOT NULL DEFAULT '🛒',
+    blurb       VARCHAR(160) NOT NULL DEFAULT '',
+    bubble_top  TINYINT UNSIGNED NOT NULL DEFAULT 50,   -- position of the bubble on the home image (%)
+    bubble_left TINYINT UNSIGNED NOT NULL DEFAULT 50
+) ENGINE=InnoDB;
+
+CREATE TABLE products (
+    id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    vendor_id   INT UNSIGNED NULL,                       -- NULL = sold by Econsave itself
+    category_id INT UNSIGNED NOT NULL,
+    name        VARCHAR(80)  NOT NULL,
+    description TEXT         NOT NULL,
+    price       DECIMAL(8,2) NOT NULL,
+    unit        VARCHAR(20)  NOT NULL DEFAULT 'each',
+    stock       INT UNSIGNED NOT NULL DEFAULT 0,
+    icon        VARCHAR(16)  NOT NULL DEFAULT '🛒',
+    image       VARCHAR(80)  NULL,
+    status      ENUM('live','draft','pending','rejected','archived') NOT NULL DEFAULT 'live',  -- pending = waiting for staff to check
+    review_note VARCHAR(200) NULL,                       -- why staff did not approve it
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (vendor_id)   REFERENCES users(id)      ON DELETE SET NULL,
+    FOREIGN KEY (category_id) REFERENCES categories(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE orders (
+    id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id        INT UNSIGNED NOT NULL,
+    order_no       VARCHAR(16)  NOT NULL UNIQUE,
+    status         ENUM('pending','packing','shipped','delivered','cancelled') NOT NULL DEFAULT 'pending',
+    subtotal       DECIMAL(9,2) NOT NULL,
+    delivery_fee   DECIMAL(6,2) NOT NULL,
+    total          DECIMAL(9,2) NOT NULL,
+    ship_name      VARCHAR(60)  NOT NULL,
+    ship_phone     VARCHAR(15)  NOT NULL,
+    ship_address   VARCHAR(160) NOT NULL,
+    ship_city      VARCHAR(40)  NOT NULL,
+    ship_postcode  VARCHAR(5)   NOT NULL,
+    delivery_slot  VARCHAR(40)  NOT NULL,
+    payment_method VARCHAR(10)  NOT NULL,
+    created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE order_items (
+    id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    order_id   INT UNSIGNED NOT NULL,
+    product_id INT UNSIGNED NOT NULL,
+    vendor_id  INT UNSIGNED NULL,                        -- copied from the product when ordered
+    name       VARCHAR(80)  NOT NULL,                    -- name and price are copied, so old orders never change
+    price      DECIMAL(8,2) NOT NULL,
+    qty        INT UNSIGNED NOT NULL,
+    FOREIGN KEY (order_id)   REFERENCES orders(id) ON DELETE CASCADE,
+    FOREIGN KEY (product_id) REFERENCES products(id)
+) ENGINE=InnoDB;
+
+-- Starting categories (bubble positions match the first home page layout)
+INSERT INTO categories (id, slug, name, icon, blurb, bubble_top, bubble_left) VALUES
+(1, 'fresh-produce', 'Fresh produce',  '🥬', 'Vegetables and fruit, picked fresh.',       22, 18),
+(2, 'meat-seafood',  'Meat & seafood', '🐟', 'Poultry, meat and the day''s catch.',       18, 50),
+(3, 'dairy-eggs',    'Dairy & eggs',   '🥛', 'Milk, yoghurt and eggs for the fridge.',    30, 80),
+(4, 'bakery',        'Bakery',         '🍞', 'Breads and pastries baked daily.',          62, 26),
+(5, 'drinks',        'Drinks',         '🧃', 'Juices, water and everyday drinks.',        68, 56),
+(6, 'household',     'Household',      '🧺', 'Cleaning and eco-friendly home basics.',    58, 83);
+
+-- Starting products (sold by Econsave itself)
+INSERT INTO products (category_id, name, description, price, unit, stock, icon) VALUES
+(1, 'Local bananas',         'Sweet local bananas, ripened naturally and sold by the kilo.', 3.50,  'per kg',     48, '🍌'),
+(1, 'Cameron tomatoes',      'Juicy tomatoes grown in the Cameron Highlands.',               5.90,  'per 500 g',  26, '🍅'),
+(1, 'Green spinach',         'Fresh spinach, washed and bunched. Best eaten within 3 days.',  2.80,  'per bunch',  22, '🥬'),
+(2, 'Kampung chicken',       'Free-range kampung chicken, cleaned and ready to cook.',       14.90, 'per kg',     14, '🍗'),
+(2, 'Fresh prawns',          'Medium prawns, caught this morning. Keep chilled.',            24.00, 'per 500 g',   4, '🦐'),
+(2, 'Mackerel',              'Whole ikan kembung, great for frying or asam pedas.',          11.50, 'per kg',     31, '🐟'),
+(3, 'Fresh milk 1 L',        'Full-cream fresh milk from local farms.',                       7.20,  'each',       60, '🥛'),
+(3, 'Grade A eggs',          'Ten Grade A eggs per tray.',                                    4.80,  'per 10 pcs',  9, '🥚'),
+(3, 'Plain yoghurt',         'Creamy plain yoghurt with live cultures.',                      3.20,  'per cup',    27, '🍶'),
+(4, 'Wholemeal bread',       'Soft wholemeal loaf, baked this morning.',                      4.50,  'per loaf',   12, '🍞'),
+(4, 'Butter croissant',      'Flaky all-butter croissant.',                                   2.90,  'each',       35, '🥐'),
+(4, 'Kaya buns',             'Four fluffy buns filled with pandan kaya.',                     5.50,  'per 4 pcs',   3, '🧁'),
+(5, 'Orange juice 1 L',      'Cold-pressed orange juice with no added sugar.',                6.90,  'each',       40, '🧃'),
+(5, 'Mineral water 1.5 L',   'Natural mineral water.',                                        1.60,  'each',      120, '💧'),
+(5, 'Soy milk',              'Unsweetened soy milk.',                                         4.30,  'each',       18, '🥤'),
+(6, 'Dish soap',             'Plant-based dish soap in a recyclable bottle.',                 3.90,  'each',       26, '🧼'),
+(6, 'Reusable shopping bag', 'Strong cotton bag. Say no to plastic.',                         2.00,  'each',       75, '🛍️'),
+(6, 'Eco laundry liquid',    'Biodegradable laundry liquid, 2 litre refill.',                14.50, 'per 2 L',     8, '🧴');

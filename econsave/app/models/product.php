@@ -1,0 +1,104 @@
+<?php
+// Model: products.
+
+function product_select() {
+    return 'SELECT p.*, c.slug AS category_slug, c.name AS category_name, u.store_name AS vendor_store
+            FROM products p
+            JOIN categories c ON c.id = p.category_id
+            LEFT JOIN users u ON u.id = p.vendor_id';
+}
+
+function product_find($id) {
+    $rows = db_query(product_select() . ' WHERE p.id = ? LIMIT 1', 'i', [(int)$id]);
+    if ($rows === false) return false;
+    return $rows[0] ?? null;
+}
+
+// Several products at once. Returns [id => row] or false.
+function product_find_many($ids) {
+    if (!$ids) return [];
+    $ids = array_values(array_map('intval', $ids));
+    $marks = implode(',', array_fill(0, count($ids), '?'));
+    $rows = db_query(product_select() . " WHERE p.id IN ($marks)", str_repeat('i', count($ids)), $ids);
+    if ($rows === false) return false;
+    $byId = [];
+    foreach ($rows as $row) $byId[(int)$row['id']] = $row;
+    return $byId;
+}
+
+// Filters: statuses (default ['live']), category_id, vendor_id, vendor_only, q (search), sort, limit
+function product_list($f = []) {
+    $statuses = $f['statuses'] ?? ['live'];
+    $where  = ['p.status IN (' . implode(',', array_fill(0, count($statuses), '?')) . ')'];
+    $types  = str_repeat('s', count($statuses));
+    $params = array_values($statuses);
+
+    if (!empty($f['category_id'])) { $where[] = 'p.category_id = ?'; $types .= 'i'; $params[] = (int)$f['category_id']; }
+    if (!empty($f['vendor_id']))   { $where[] = 'p.vendor_id = ?';   $types .= 'i'; $params[] = (int)$f['vendor_id']; }
+    if (!empty($f['vendor_only'])) { $where[] = 'p.vendor_id IS NOT NULL'; }
+    if (isset($f['q']) && $f['q'] !== '') { $where[] = 'p.name LIKE ?'; $types .= 's'; $params[] = '%' . $f['q'] . '%'; }
+
+    $orders = ['new' => 'p.id DESC', 'low' => 'p.price ASC', 'high' => 'p.price DESC',
+               'name' => 'p.name ASC', 'old' => 'p.id ASC', 'stock' => 'p.stock ASC, p.name ASC'];
+    $order = $orders[$f['sort'] ?? 'new'] ?? $orders['new'];
+
+    $sql = product_select() . ' WHERE ' . implode(' AND ', $where) . ' ORDER BY ' . $order;
+    if (!empty($f['limit'])) $sql .= ' LIMIT ' . (int)$f['limit'];
+    return db_query($sql, $types, $params);
+}
+
+// $d keys: vendor_id (or null), category_id, name, description, price, unit, stock, icon, image, status
+function product_create($d) {
+    return db_query(
+        'INSERT INTO products (vendor_id, category_id, name, description, price, unit, stock, icon, image, status, review_note)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'iissdsissss',
+        [$d['vendor_id'], $d['category_id'], $d['name'], $d['description'], $d['price'],
+         $d['unit'], $d['stock'], $d['icon'], $d['image'], $d['status'], $d['review_note']]
+    );
+}
+
+function product_update($id, $d) {
+    return db_query(
+        'UPDATE products SET vendor_id = ?, category_id = ?, name = ?, description = ?, price = ?,
+                unit = ?, stock = ?, icon = ?, image = ?, status = ?, review_note = ? WHERE id = ?',
+        'iissdsissssi',
+        [$d['vendor_id'], $d['category_id'], $d['name'], $d['description'], $d['price'],
+         $d['unit'], $d['stock'], $d['icon'], $d['image'], $d['status'], $d['review_note'], (int)$id]
+    );
+}
+
+// Products are never deleted (old orders still refer to them). Archived products are hidden.
+function product_archive($id) {
+    return db_query("UPDATE products SET status = 'archived' WHERE id = ?", 'i', [(int)$id]);
+}
+
+function product_set_stock($id, $stock) {
+    return db_query('UPDATE products SET stock = ? WHERE id = ?', 'ii', [(int)$stock, (int)$id]);
+}
+
+// $vendorId: null = every product, number = that vendor's products
+function product_count_live($vendorId = null) {
+    if ($vendorId === null) {
+        $rows = db_query("SELECT COUNT(*) AS n FROM products WHERE status = 'live'");
+    } else {
+        $rows = db_query("SELECT COUNT(*) AS n FROM products WHERE status = 'live' AND vendor_id = ?", 'i', [(int)$vendorId]);
+    }
+    return $rows === false ? false : (int)$rows[0]['n'];
+}
+
+// Staff decision on a listing waiting for review: 'live' (approved) or 'rejected' (with a reason).
+function product_set_review($id, $status, $note) {
+    return db_query('UPDATE products SET status = ?, review_note = ? WHERE id = ? AND status = ?',
+                    'ssis', [$status, $note, (int)$id, 'pending']);
+}
+
+// How many products have this status. $vendorId: null = every product, number = that vendor's.
+function product_count_status($status, $vendorId = null) {
+    if ($vendorId === null) {
+        $rows = db_query('SELECT COUNT(*) AS n FROM products WHERE status = ?', 's', [$status]);
+    } else {
+        $rows = db_query('SELECT COUNT(*) AS n FROM products WHERE status = ? AND vendor_id = ?', 'si', [$status, (int)$vendorId]);
+    }
+    return $rows === false ? false : (int)$rows[0]['n'];
+}

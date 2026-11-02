@@ -1,0 +1,74 @@
+<?php
+// Router: reads the URL (/controller/action/param1/param2) and calls one controller function.
+// To add a page: add a line to $routes, then write that function in the controller file.
+function route() {
+    //  'controller/action' => ['controller file (without .php)', 'function name']
+    $routes = [
+        'home/index'            => ['home',     'home_index'],
+
+        'auth/login'            => ['auth',     'auth_login'],
+        'auth/register'         => ['auth',     'auth_register'],
+        'auth/logout'           => ['auth',     'auth_logout'],
+
+        'category/index'        => ['category', 'category_index'],
+        'category/view'         => ['category', 'category_view'],       // /category/view/<slug>
+        'product/index'         => ['product',  'product_index'],
+        'product/detail'        => ['product',  'product_detail'],      // /product/detail/<id>
+
+        'cart/index'            => ['cart',     'cart_index'],
+        'cart/add'              => ['cart',     'cart_do_add'],         // form posts
+        'cart/update'           => ['cart',     'cart_do_update'],
+        'order/index'           => ['order',    'order_index'],
+        'order/checkout'        => ['order',    'order_checkout'],
+        'order/history'         => ['order',    'order_history'],
+        'order/view'            => ['order',    'order_view'],          // /order/view/<order no>
+        'order/cancel'          => ['order',    'order_cancel'],
+
+        'account/index'         => ['account',  'account_index'],
+        'settings/index'        => ['settings', 'settings_index'],
+
+        'sell/index'            => ['sell',     'sell_index'],
+        'sell/edit'             => ['sell',     'sell_edit'],           // /sell/edit/<product id>
+        'sell/archive'          => ['sell',     'sell_archive'],
+
+        'vendor/index'          => ['vendor',   'vendor_index'],
+        'vendor/products'       => ['vendor',   'vendor_products'],
+        'vendor/orders'         => ['vendor',   'vendor_orders'],
+
+        'staff/index'           => ['staff',    'staff_index'],
+        'staff/orders'          => ['staff',    'staff_orders'],
+        'staff/advance'         => ['staff',    'staff_advance'],
+        'staff/inventory'       => ['staff',    'staff_inventory'],
+        'staff/restock'         => ['staff',    'staff_restock'],
+        'staff/reviews'         => ['staff',    'staff_reviews'],
+        'staff/review'          => ['staff',    'staff_review'],
+
+        'admin/index'           => ['admin',    'admin_index'],
+        'admin/products'        => ['admin',    'admin_products'],
+        'admin/orders'          => ['admin',    'admin_orders'],
+        'admin/order_status'    => ['admin',    'admin_order_status'],
+        'admin/users'           => ['admin',    'admin_users'],
+        'admin/user_status'     => ['admin',    'admin_user_status'],
+        'admin/user_role'       => ['admin',    'admin_user_role'],
+        'admin/vendors'         => ['admin',    'admin_vendors'],
+        'admin/vendor_status'   => ['admin',    'admin_vendor_status'],
+        'admin/categories'      => ['admin',    'admin_categories'],
+        'admin/category_save'   => ['admin',    'admin_category_save'],
+    ];
+
+    $url   = isset($_GET['url']) ? trim($_GET['url'], '/') : '';
+    $parts = ($url === '') ? [] : explode('/', $url);
+
+    $controller = $parts[0] ?? 'home';
+    $action     = $parts[1] ?? 'index';
+    $params     = array_slice($parts, 2);
+    $key        = $controller . '/' . $action;
+
+    if (!isset($routes[$key])) {
+        home_not_found();
+        return;
+    }
+
+    require_once APP_PATH . '/controllers/' . $routes[$key][0] . '.php';
+    call_user_func_array($routes[$key][1], $params);
+}

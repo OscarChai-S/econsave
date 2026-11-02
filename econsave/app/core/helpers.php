@@ -1,0 +1,276 @@
+<?php
+// Small helper functions used by every controller and view.
+
+// Shop settings (change here if needed)
+if (!defined('DELIVERY_FEE'))       define('DELIVERY_FEE', 5.00);         // flat delivery fee in RM
+if (!defined('FREE_DELIVERY_FROM')) define('FREE_DELIVERY_FROM', 100.00); // free delivery from this subtotal
+if (!defined('LOW_STOCK'))          define('LOW_STOCK', 10);              // "low stock" below this many
+
+// Safely print text inside HTML.
+function e($text) {
+    return htmlspecialchars((string)$text, ENT_QUOTES, 'UTF-8');
+}
+
+function money($amount) {
+    return 'RM ' . number_format((float)$amount, 2);
+}
+
+// Loads header + the view file + footer. Keys of $data become variables in the view.
+function render($view, $data = []) {
+    $csrf = csrf_token();
+    extract($data);
+    require APP_PATH . '/views/layouts/header.php';
+    require APP_PATH . '/views/' . $view . '.php';
+    require APP_PATH . '/views/layouts/footer.php';
+}
+
+function redirect($path) {
+    header('Location: ' . BASE_URL . $path);
+    exit;
+}
+
+// A one-time message shown as a small toast on the next page. $type = 'ok' or 'error'.
+function notice($message, $type = 'ok') {
+    $_SESSION['notice'] = [$type, $message];
+}
+
+// The current page as a path inside the site, e.g. /category/view/bakery?sort=low
+function current_path() {
+    $base = parse_url(BASE_URL, PHP_URL_PATH) ?: '';
+    $uri  = $_SERVER['REQUEST_URI'] ?? '/';
+    if ($base !== '' && strpos($uri, $base) === 0) {
+        $uri = substr($uri, strlen($base));
+    }
+    return ($uri === '' || $uri[0] !== '/') ? '/' . $uri : $uri;
+}
+
+// After a form: go back to the page it came from (only paths inside this site are allowed).
+function back_to($fallback = '/') {
+    $back = $_POST['back'] ?? '';
+    $safe = is_string($back) && $back !== '' && $back[0] === '/'
+        && (strlen($back) === 1 || ($back[1] !== '/' && $back[1] !== '\\'))
+        && !preg_match('/[\r\n]/', $back);
+    redirect($safe ? $back : $fallback);
+}
+
+// Pages that only accept a submitted form.
+function post_only() {
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        redirect('/');
+    }
+    csrf_verify();
+}
+
+function csrf_token() {
+    if (empty($_SESSION['csrf'])) {
+        $_SESSION['csrf'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf'];
+}
+
+function csrf_verify() {
+    $sent = $_POST['csrf'] ?? '';
+    if (!hash_equals($_SESSION['csrf'] ?? '', $sent)) {
+        http_response_code(403);
+        exit('Invalid request. Go back, refresh the page and try again.');
+    }
+}
+
+function initial_of($name) {
+    $name = trim((string)$name);
+    $first = function_exists('mb_substr') ? mb_substr($name, 0, 1) : substr($name, 0, 1);
+    return strtoupper($first);
+}
+
+function slugify($text) {
+    $slug = strtolower(trim(preg_replace('/[^A-Za-z0-9]+/', '-', (string)$text), '-'));
+    return $slug === '' ? 'category' : $slug;
+}
+
+// ---------------------------------------------------------------
+// Products, orders, labels
+// ---------------------------------------------------------------
+
+// The picture of a product: the uploaded photo if there is one, otherwise its emoji.
+function product_visual($p) {
+    if (!empty($p['image'])) {
+        return '<img src="' . BASE_URL . '/uploads/products/' . e($p['image']) . '" alt="">';
+    }
+    return e(!empty($p['icon']) ? $p['icon'] : '🛒');
+}
+
+// Saves an uploaded product photo. Returns [file name or null, error message or null].
+function save_product_image($file) {
+    if (empty($file) || $file['error'] === UPLOAD_ERR_NO_FILE) return [null, null];
+    if ($file['error'] !== UPLOAD_ERR_OK) return [null, 'The photo could not be uploaded. Try a smaller file.'];
+    if ($file['size'] > 2 * 1024 * 1024) return [null, 'The photo must be 2 MB or smaller.'];
+
+    $info  = @getimagesize($file['tmp_name']);
+    $types = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'];
+    if (!$info || !isset($types[$info[2]])) return [null, 'Use a JPG, PNG or WebP photo.'];
+
+    $dir = dirname(APP_PATH) . '/public/uploads/products';
+    if (!is_dir($dir)) @mkdir($dir, 0775, true);
+    $name = bin2hex(random_bytes(8)) . '.' . $types[$info[2]];
+    if (!move_uploaded_file($file['tmp_name'], $dir . '/' . $name)) return [null, 'The photo could not be saved.'];
+    return [$name, null];
+}
+
+function status_label($status) {
+    $names = ['pending' => 'Placed', 'packing' => 'Packing', 'shipped' => 'On the way',
+              'delivered' => 'Delivered', 'cancelled' => 'Cancelled',
+              'live' => 'Live', 'draft' => 'Draft', 'archived' => 'Archived'];
+    return $names[$status] ?? ucfirst((string)$status);
+}
+
+// Product status: live, draft, pending (in review), rejected, archived
+function product_status_label($status) {
+    $names = ['live' => 'Live', 'draft' => 'Draft', 'pending' => 'In review', 'rejected' => 'Not approved', 'archived' => 'Archived'];
+    return $names[$status] ?? ucfirst((string)$status);
+}
+
+// Account status (users table): active, pending (vendor waiting for approval), suspended
+function account_status_label($status) {
+    $names = ['active' => 'Active', 'pending' => 'Pending approval', 'suspended' => 'Suspended'];
+    return $names[$status] ?? ucfirst((string)$status);
+}
+function account_status_class($status) {
+    $classes = ['active' => 'approved', 'pending' => 'pending', 'suspended' => 'suspended'];
+    return $classes[$status] ?? 'draft';
+}
+
+function delivery_slots() {
+    return ['Today, 4pm to 6pm', 'Today, 6pm to 8pm', 'Tomorrow, 9am to 11am', 'Tomorrow, 2pm to 4pm'];
+}
+
+function payment_methods() {
+    return ['cod' => 'Cash on delivery', 'bank' => 'Online banking (simulated)', 'card' => 'Credit or debit card (simulated)'];
+}
+
+// ---------------------------------------------------------------
+// Roles: customer, vendor, staff, admin
+// ---------------------------------------------------------------
+function role_label($role) {
+    $names = ['customer' => 'Customer', 'vendor' => 'Vendor', 'staff' => 'Staff', 'admin' => 'Admin'];
+    return $names[$role] ?? 'Customer';
+}
+
+// Where each role lands after logging in.
+function role_home($role) {
+    $home = ['vendor' => '/vendor', 'staff' => '/staff', 'admin' => '/admin'];
+    return $home[$role] ?? '/';
+}
+
+// Vendors and admins can use the Sell page. (Staff review products and manage stock instead.)
+function can_sell($role) {
+    return in_array($role, ['vendor', 'admin'], true);
+}
+
+function panel_name($panel) {
+    $names = ['vendor' => 'Vendor centre', 'staff' => 'Staff desk', 'admin' => 'Admin console'];
+    return $names[$panel] ?? '';
+}
+
+// Side-menu links inside each control panel: [label, path, key]
+function panel_links($panel) {
+    $links = [
+        'vendor' => [
+            ['Dashboard',        '/vendor',           'dashboard'],
+            ['My products',      '/vendor/products',  'products'],
+            ['Store orders',     '/vendor/orders',    'orders'],
+            ['Sell a product',   '/sell',             'sell'],
+        ],
+        'staff' => [
+            ['Dashboard',        '/staff',            'dashboard'],
+            ['Fulfilment board', '/staff/orders',     'orders'],
+            ['Inventory',        '/staff/inventory',  'inventory'],
+            ['Product reviews',  '/staff/reviews',    'reviews'],
+        ],
+        'admin' => [
+            ['Dashboard',        '/admin',            'dashboard'],
+            ['Products',         '/admin/products',   'products'],
+            ['Orders',           '/admin/orders',     'orders'],
+            ['Users',            '/admin/users',      'users'],
+            ['Vendors',          '/admin/vendors',    'vendors'],
+            ['Categories',       '/admin/categories', 'categories'],
+            ['Sell a product',   '/sell',             'sell'],
+        ],
+    ];
+    return $links[$panel] ?? [];
+}
+
+// Links shown in the settings pop-up menu: [label, path]
+function menu_links($role) {
+    $out = [];
+    if ($role === 'admin') {
+        $out[] = ['Admin console', '/admin'];
+        $out[] = ['Staff desk', '/staff'];
+        $out[] = ['Vendor centre', '/vendor'];
+    } elseif ($role === 'staff') {
+        $out[] = ['Staff desk', '/staff'];
+    } elseif ($role === 'vendor') {
+        $out[] = ['Vendor centre', '/vendor'];
+    }
+    if (can_sell($role)) {
+        $out[] = ['Sell a product', '/sell'];
+    }
+    $out[] = ['My account', '/account'];
+    $out[] = ['My orders', '/order/history'];
+    $out[] = ['Settings', '/settings'];
+    return $out;
+}
+
+// ---------------------------------------------------------------
+// Access control
+// ---------------------------------------------------------------
+function require_login() {
+    if (empty($_SESSION['user'])) {
+        if (empty($_SESSION['flash'])) $_SESSION['flash'] = 'Log in to continue.';
+        redirect('/auth/login');
+    }
+}
+
+// $roles = list of roles allowed on the page, e.g. ['vendor', 'admin']
+function require_role($roles) {
+    require_login();
+    if (!in_array($_SESSION['user']['role'], $roles, true)) {
+        home_forbidden($roles);
+        exit;
+    }
+}
+
+// A submitted text field as a trimmed string (empty if missing or not text).
+function post_str($key) {
+    $value = $_POST[$key] ?? '';
+    return is_string($value) ? trim($value) : '';
+}
+
+// A database date-time as "24 Oct 2026".
+function fmt_date($dateTime) {
+    $time = strtotime((string)$dateTime);
+    return $time ? date('d M Y', $time) : '';
+}
+
+// Form helpers: the error text for a field, and the aria-invalid attribute when it has an error.
+function err_text($errors, $key) {
+    return e($errors[$key] ?? '');
+}
+function err_attr($errors, $key) {
+    return isset($errors[$key]) ? 'aria-invalid="true"' : '';
+}
+
+// Keeps the logged-in user's role and name in step with the database, so a promotion,
+// a demotion or a suspension takes effect on the very next page.
+function session_refresh() {
+    if (empty($_SESSION['user'])) return;
+    $row = user_find($_SESSION['user']['id']);
+    if ($row === false) return;                       // database is down: the pages will show that
+    if (!$row || $row['status'] === 'suspended') {
+        unset($_SESSION['user']);
+        $_SESSION['flash'] = 'Your account has been suspended.' . (!empty($row['suspend_reason']) ? ' Reason: ' . $row['suspend_reason'] : '');
+        return;
+    }
+    $_SESSION['user']['role']  = $row['role'];
+    $_SESSION['user']['name']  = $row['full_name'];
+    $_SESSION['user']['email'] = $row['email'];
+}

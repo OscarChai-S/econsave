@@ -1,0 +1,18 @@
+<?php
+// Front controller: every request enters here.
+session_start();
+date_default_timezone_set('Asia/Kuala_Lumpur');
+
+require_once __DIR__ . '/../app/config/config.php';
+require_once APP_PATH . '/core/helpers.php';
+require_once APP_PATH . '/core/database.php';
+require_once APP_PATH . '/core/router.php';
+require_once APP_PATH . '/models/user.php';
+require_once APP_PATH . '/models/category.php';
+require_once APP_PATH . '/models/product.php';
+require_once APP_PATH . '/models/cart.php';
+require_once APP_PATH . '/models/order.php';
+require_once APP_PATH . '/controllers/home.php';
+
+session_refresh();
+route();

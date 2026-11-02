@@ -1,0 +1,75 @@
+<?php
+$currentUser = $_SESSION['user'] ?? null;
+$role = $currentUser['role'] ?? 'customer';
+?>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><?= e($title ?? 'Econsave') ?></title>
+    <!-- Browser tab icon: put your file at public/assets/images/favicon.ico -->
+    <link rel="icon" href="<?= BASE_URL ?>/assets/images/favicon.ico">
+    <!-- Restore the colour-vision mode chosen in Settings before the page paints -->
+    <script>try{var m=localStorage.getItem('econsave_cb');if(m&&m!=='default')document.documentElement.setAttribute('data-cb',m);}catch(e){}</script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/style.css">
+</head>
+<body data-role="<?= e($role) ?>">
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+    <div class="wrap bar">
+        <div class="brand-wrap">
+            <!-- Logo: put your file at public/assets/images/logo.png (it already contains the name) -->
+            <a class="brand" href="<?= BASE_URL ?>/" aria-label="Econsave home">
+                <img src="<?= BASE_URL ?>/assets/images/logo.png" alt="">
+            </a>
+            <?php if ($currentUser && $role !== 'customer'): ?>
+                <span class="role-tag"><?= e(role_label($role)) ?></span>
+            <?php endif; ?>
+        </div>
+        <button class="nav-toggle" aria-label="Menu" aria-expanded="false">☰</button>
+        <nav class="nav" id="nav">
+            <a href="<?= BASE_URL ?>/">Home</a>
+            <a href="<?= BASE_URL ?>/#categories">Categories</a>
+            <a href="<?= BASE_URL ?>/cart">Cart<?php if (cart_count() > 0): ?> <span class="badge" aria-label="<?= cart_count() ?> items"><?= cart_count() ?></span><?php endif; ?></a>
+            <?php if ($currentUser && can_sell($role)): ?>
+                <a href="<?= BASE_URL ?>/sell">Sell</a>
+            <?php endif; ?>
+
+            <?php if ($currentUser): ?>
+                <div class="user-menu">
+                    <button class="gear" id="user-menu-btn" type="button" aria-label="Account and settings"
+                            aria-haspopup="true" aria-expanded="false" aria-controls="user-menu-panel">
+                        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                    </button>
+                    <div class="menu-panel" id="user-menu-panel">
+                        <div class="menu-head">
+                            <span class="avatar" aria-hidden="true"><?= e(initial_of($currentUser['name'])) ?></span>
+                            <div>
+                                <strong><?= e($currentUser['name']) ?></strong>
+                                <span class="role-chip"><?= e(role_label($role)) ?></span>
+                            </div>
+                        </div>
+                        <div class="menu-links">
+                            <?php foreach (menu_links($role) as $link): ?>
+                                <a href="<?= BASE_URL . e($link[1]) ?>"><?= e($link[0]) ?></a>
+                            <?php endforeach; ?>
+                        </div>
+                        <div class="menu-foot">
+                            <a class="btn-small" href="<?= BASE_URL ?>/auth/logout">Log out</a>
+                        </div>
+                    </div>
+                </div>
+            <?php else: ?>
+                <a class="btn-small" href="<?= BASE_URL ?>/auth/login">Login</a>
+            <?php endif; ?>
+        </nav>
+    </div>
+</header>
+<main id="main">
+<?php if (!empty($_SESSION['notice'])): list($noticeType, $noticeText) = $_SESSION['notice']; unset($_SESSION['notice']); ?>
+    <div class="toast toast-<?= e($noticeType) ?>" role="status"><?= e($noticeText) ?></div>
+<?php endif; ?>
