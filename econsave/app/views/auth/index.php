@@ -16,7 +16,7 @@
                     <h1>Log in</h1>
                     <p class="sub"><?= auth_destination() === '/order/checkout' ? 'Log in to continue checkout. Your basket is saved.' : 'Welcome back. Log in to checkout, manage your account and see your orders.' ?></p>
 
-                    <?php if (!empty($flash)): ?>
+                    <?php if (!empty($flash) && $flash !== 'Log in to continue.'): ?>
                         <div class="alert alert-ok" role="status"><?= e($flash) ?></div>
                     <?php endif; ?>
                     <?php if (!empty($loginErrors['form'])): ?>

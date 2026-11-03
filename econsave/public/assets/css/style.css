@@ -102,14 +102,24 @@ small { opacity: .8; }
 .brand img { height: 42px; width: auto; display: block; }
 .role-tag { border: 1px solid var(--on-header-muted); color: var(--on-header-muted); border-radius: 999px; padding: 1px 12px; font-size: .78rem; font-weight: 600; letter-spacing: .03em; }
 .nav { display: flex; align-items: center; gap: 6px; }
-.nav > a { text-decoration: none; font-weight: 500; }
+.nav > a { position: relative; isolation: isolate; text-decoration: none; font-weight: 500; }
 .nav > a:not(.btn-small) { padding: 6px 14px; border-radius: 999px; transition: background .2s; }
-.nav > a:not(.btn-small):hover { background: rgba(255, 255, 255, .18); }
-.nav > a[aria-current] { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }
-.nav > a:not(.btn-small)[aria-current] { background: rgba(255, 255, 255, .18); }
+.nav > a.cart-link { position: relative; padding-right: 32px; flex: none; white-space: nowrap; }
+.nav > a.cart-link .badge { position: absolute; top: 0; right: 0; width: 28px; padding: 0; margin-left: 0; font-variant-numeric: tabular-nums; }
+.nav-selection { position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: rgba(255, 255, 255, .18); opacity: 0; pointer-events: none; transition: opacity .18s ease-out; }
+.nav > a.cart-link > .nav-selection { right: 18px; }
+.nav > a:is(:hover, :focus-visible, [aria-current]) > .nav-selection { opacity: 1; }
 .nav > a.btn-small { font-weight: 600; }
 .nav > .btn-small, .nav > .user-menu { margin-left: 10px; }
 .nav-toggle { display: none; background: none; border: 0; color: var(--on-header); font-size: 1.6rem; cursor: pointer; }
+
+@media (prefers-reduced-motion: no-preference) {
+    @view-transition { navigation: auto; }
+    .nav > a[aria-current] > .nav-selection { view-transition-name: nav-selection; }
+    ::view-transition-group(nav-selection) { animation-duration: .24s; animation-timing-function: cubic-bezier(.16, 1, .3, 1); }
+    ::view-transition-old(nav-selection), ::view-transition-new(nav-selection) { height: 100%; }
+    ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+}
 
 /* Buttons: hover darkens the colour (never turns white) */
 .btn, .btn-small {
@@ -232,6 +242,7 @@ small { opacity: .8; }
 
 .layout-2 { display: grid; grid-template-columns: 1fr 340px; gap: 28px; align-items: start; }
 .summary { background: #fff; border-radius: 16px; padding: 22px; box-shadow: var(--shadow); position: sticky; top: 90px; }
+.summary-static { position: static; }
 .summary h2, .form-card h2 { font-size: 1.25rem; }
 .sum-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
 .sum-row.total { border-top: 2px solid var(--tint); margin-top: 8px; padding-top: 12px; font-weight: 700; font-size: 1.15rem; }
@@ -519,8 +530,7 @@ a.chip:hover { border-color: var(--primary); }
 
 /* ---------- Shop page ---------- */
 .shop { display: grid; grid-template-columns: 260px 1fr; gap: 28px; align-items: start; }
-.shop-filters { background: #fff; border-radius: 16px; padding: 20px; box-shadow: var(--shadow); position: sticky; top: calc(var(--site-header-height, 76px) + 16px); display: grid; gap: 18px;
-    max-height: min(calc(100dvh - var(--site-header-height, 76px) - 32px), var(--shop-filter-available-height, 100dvh)); overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable; scrollbar-width: thin; }
+.shop-filters { background: #fff; border-radius: 16px; padding: 20px; box-shadow: var(--shadow); display: grid; gap: 18px; }
 .filter-group { border: 0; padding: 0; margin: 0; }
 .filter-group > label:not(.choice), .filter-group legend { display: block; font-weight: 700; margin-bottom: 8px; padding: 0; }
 .shop-filters input[type="search"], .shop-filters input[type="number"], .shop-filters select { width: 100%; padding: 10px 12px; font: inherit; color: var(--ink); background: var(--paper); border: 2px solid var(--line); border-radius: 10px; }
@@ -562,7 +572,6 @@ a.chip:hover { border-color: var(--primary); }
 
 @media (max-width: 860px) {
     .shop { grid-template-columns: 1fr; }
-    .shop-filters { position: static; max-height: none; overflow: visible; scrollbar-gutter: auto; }
 }
 @media (max-width: 720px) {
     .bar { flex-wrap: wrap; }

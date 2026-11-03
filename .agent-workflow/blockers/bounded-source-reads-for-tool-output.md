@@ -30,3 +30,28 @@
 - Combining skill references, JavaScript, and several PHP templates exceeded the response budget (`Warning: truncated output`).
 - Recovered with bounded JavaScript and stylesheet reads and focused template reads before making changes.
 - Keep skill documentation and large source inventories in separate calls when their combined size would exceed the output budget.
+
+## Recurrence: cart and settings navigation
+
+- Date: 2026-11-03.
+- Reading the full stylesheet, JavaScript, helpers, templates, and skill together returned `Warning: truncated output (original token count: 25497)`.
+- Recovered with focused reads of the settings template, gear-menu behavior, badge updates, and responsive navigation rules.
+- Keep full stylesheet and script reads separate from supporting documentation; search for the affected selectors first.
+- During subsequent checkout work, combining controller reads and a cross-project contextual search again exceeded a smaller response budget. Recovered with separate bounded reads of live-filter behavior and delivery-window helpers before editing those paths.
+
+## Recurrence: header menu visibility and navigation motion
+
+- Date: 2026-11-03.
+- A combined skill-reference read, stylesheet excerpt, script excerpt, and repository inventory exceeded the output budget (`Warning: truncated output`).
+- The omitted content was not used as evidence. Focused follow-up reads of the header helpers, footer, responsive styles, and existing workflow notes recovered the material needed for this change.
+- Keep broad inventories separate from long references, and read only the sections needed for the affected navigation.
+
+## Recurrence: assignment feature coverage audit
+
+- Date: 2026-11-03.
+- Context: compare the basic and additional module lists in two supplied images against the current PHP application.
+- Observable symptom: a combined numbered read of the order model, staff controller, settings, database schema, and helpers returned `Warning: truncated output (original token count: 10298)`, omitting part of the schema.
+- Impact: the omitted schema could not support feature classifications until recovered.
+- Cause: batching six files produced too much output despite the requested response budget.
+- Recovery: split subsequent reads into smaller groups and recover the schema using a dedicated bounded read; use focused searches for frontend integrations and absent feature candidates.
+- Prevention: keep evidence batches under roughly 500 lines and separate complete schema reads from controllers and shared helpers.

@@ -36,7 +36,7 @@ $current = array_search($order['status'], $keys, true);
                 </table>
             </div>
             <aside>
-                <div class="summary">
+                <div class="summary summary-static">
                     <h2>Summary</h2>
                     <div class="sum-row"><span>Subtotal</span><span><?= money($order['subtotal']) ?></span></div>
                     <div class="sum-row"><span>Delivery</span><span><?= $order['delivery_fee'] > 0 ? money($order['delivery_fee']) : 'Free' ?></span></div>

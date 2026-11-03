@@ -18,3 +18,11 @@ The page intentionally has two search entry points, and broad accessible-name ma
 - The storefront interaction update removes the duplicate shop search field. The header search is now associated with the product-filter form.
 - During category verification, exact `getByLabel('🥛 Dairy & eggs 3')` produced `Playwright selector deadline exceeded` with `no_matches`, despite the category appearing in the accessibility snapshot. The label contains separate spans and incidental whitespace that does not match that literal string.
 - No category selection occurred. Use a radio-role locator with the stable category name, or an index from the current accessibility snapshot, rather than an exact concatenation of emoji, label, and count.
+
+## Follow-up: cart removal control
+
+- Date: 2026-11-03.
+- An exact button locator named `Remove` returned `No element matched selector` during cleanup of an isolated test cart.
+- The full accessibility snapshot showed that the button's accessible name includes the product name, although its visible label is shorter.
+- Recovery: used the complete accessible name from that snapshot, removed only the fixture item, and verified identical navigation geometry before and after.
+- Use current accessible names for item-specific controls. When a suppressed snapshot advances diff state, request `disableDiffing: true` to obtain the full labels rather than guessing another locator.

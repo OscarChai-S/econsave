@@ -38,3 +38,24 @@ Ran the detector once on the supported `style.css` and `main.js` targets after i
 - The once-per-task scan of the supported stylesheet and JavaScript again reports the same four incumbent patterns after the earlier visual rollback restored the original styling.
 - These warnings occur in unrelated review notes, dashboard statistics, authentication panels, and control-panel navigation. They are outside the storefront comments and were preserved.
 - Changed PHP templates pass the local PHP syntax checker; storefront behavior is verified separately through isolated HTTP sessions and live browser interaction.
+
+## Cart and settings follow-up
+
+- Date: 2026-11-03.
+- The required supported-file scan reported the same four pre-existing warnings in unrelated review, dashboard, authentication-animation, and panel-navigation rules.
+- The new cart width and menu changes emitted no additional findings. Those incumbent rules were retained within this scoped task.
+- PHP template validation uses PHP syntax checks and rendered guest/customer/vendor/staff/admin menu checks rather than treating the detector's PHP omission as a pass.
+
+## Compact cart badge verification
+
+- Date: 2026-11-03.
+- The supported CSS/JavaScript scan again reported the same four existing warnings: review-note border, dashboard-stat border, authentication height transition, and sidebar width/height transition. No warning targets the cart badge changes.
+- The scoped layout scan returned no findings. These detector results do not establish PHP coverage; the header is checked separately with PHP syntax and rendering assertions, and the menu is inspected in the browser at phone, comment, and desktop widths.
+- Keep unrelated incumbent visual patterns outside the scope of this narrow cart fix.
+
+## Header visibility and navigation animation verification
+
+- Date: 2026-11-03.
+- The once-per-task supported stylesheet scan returned the same four incumbent warnings in review notes, dashboard statistics, authentication-panel sizing, and control-panel indicator sizing.
+- No finding targets the new storefront navigation highlight. Existing unrelated rules were preserved.
+- The PHP header is verified separately with syntax validation and rendered session-role assertions; a stylesheet scan does not establish template coverage.
