@@ -7,7 +7,7 @@ $full = (count($addresses) >= MAX_ADDRESSES);
 <section class="page-head">
     <div class="wrap">
         <div class="profile">
-            <span class="avatar big" aria-hidden="true"><?= e(initial_of($me['full_name'])) ?></span>
+            <span class="avatar big" aria-hidden="true"><?= profile_visual($me) ?></span>
             <div>
                 <h1><?= e($me['full_name']) ?></h1>
                 <p class="lead"><span class="pill pill-role"><?= e(role_label($me['role'])) ?></span> <?= e($me['email']) ?></p>
@@ -87,6 +87,23 @@ $full = (count($addresses) >= MAX_ADDRESSES);
                     <p class="hint">Email: <?= e($me['email']) ?></p>
                     <?php if ($me['role'] === 'vendor'): ?><p class="hint">Store: <?= e($me['store_name']) ?> · <?= e(account_status_label($me['status'])) ?></p><?php endif; ?>
                     <button class="btn" type="submit">Save profile</button>
+                </form>
+                <h3 id="profile-photo">Profile photo</h3>
+                <form method="post" action="<?= BASE_URL ?>/account#profile-photo" enctype="multipart/form-data">
+                    <input type="hidden" name="csrf" value="<?= $csrf ?>">
+                    <input type="hidden" name="form" value="photo">
+                    <div class="field">
+                        <label for="ac_photo">Choose a photo</label>
+                        <input type="file" id="ac_photo" name="profile_photo" accept="image/jpeg,image/png,image/webp" aria-describedby="ac_photo_hint ac_photo_error" <?= err_attr($photoErrors, 'profile_photo') ?>>
+                        <p class="hint" id="ac_photo_hint">JPG, PNG or WebP, up to 2 MB. Maximum 4,096 pixels per side and 16 megapixels. Visible to you and administrators.</p>
+                        <p class="field-error" id="ac_photo_error" role="alert"><?= err_text($photoErrors, 'profile_photo') ?></p>
+                    </div>
+                    <div class="actions">
+                        <button class="btn" type="submit" name="photo_action" value="upload">Upload photo</button>
+                        <?php if (!empty($me['profile_photo'])): ?>
+                            <button class="btn btn-ghost" type="submit" name="photo_action" value="remove">Remove photo</button>
+                        <?php endif; ?>
+                    </div>
                 </form>
             </div>
 

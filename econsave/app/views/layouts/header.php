@@ -58,7 +58,7 @@ $cartCount = cart_count();
                 <div class="menu-panel" id="user-menu-panel">
                     <div class="menu-head">
                         <?php if ($currentUser): ?>
-                            <span class="avatar" aria-hidden="true"><?= e(initial_of($currentUser['name'])) ?></span>
+                            <span class="avatar" aria-hidden="true"><?= profile_visual($currentUser) ?></span>
                             <div>
                                 <strong><?= e($currentUser['name']) ?></strong>
                                 <span class="role-chip"><?= e(role_label($role)) ?></span>

@@ -8,6 +8,7 @@ function account_index() {
     if (!$me) redirect('/auth/logout');
 
     $profileErrors = [];
+    $photoErrors = [];
     $passwordErrors = [];
     $old = ['full_name' => $me['full_name'], 'phone' => $me['phone']];
 
@@ -24,6 +25,24 @@ function account_index() {
                 $_SESSION['user']['name'] = $old['full_name'];
                 notice('Profile saved.');
                 redirect('/account');
+            }
+        } elseif (post_str('form') === 'photo') {
+            $photo = null;
+            if (post_str('photo_action') !== 'remove') {
+                [$photo, $photoError] = save_profile_photo($_FILES['profile_photo'] ?? null);
+                if ($photoError) $photoErrors['profile_photo'] = $photoError;
+            }
+            if (!$photoErrors) {
+                [$saved, $previousPhoto] = user_replace_photo($userId, $photo);
+                if (!$saved) {
+                    delete_profile_photo($photo);
+                    $photoErrors['profile_photo'] = 'The photo could not be updated. Your previous photo has been kept.';
+                } else {
+                    delete_profile_photo($previousPhoto);
+                    $_SESSION['user']['profile_photo'] = $photo;
+                    notice($photo === null ? 'Profile photo removed.' : 'Profile photo saved.');
+                    redirect('/account#profile-photo');
+                }
             }
         } elseif (post_str('form') === 'password') {
             $current = is_string($_POST['current_password'] ?? null) ? $_POST['current_password'] : '';
@@ -55,9 +74,35 @@ function account_index() {
     render('account/index', [
         'title' => 'My account', 'me' => $me, 'old' => $old, 'orders' => $orders,
         'profileErrors' => $profileErrors, 'passwordErrors' => $passwordErrors,
+        'photoErrors' => $photoErrors,
         'addresses' => $addresses, 'addressForm' => $addressForm,
         'next' => (get_str('next') === 'checkout') ? 'checkout' : '',
     ]);
+}
+
+function account_photo($id = '') {
+    require_login();
+    if (!ctype_digit((string)$id) || (int)$id < 1
+        || ((int)$id !== (int)$_SESSION['user']['id'] && $_SESSION['user']['role'] !== 'admin')) {
+        home_not_found();
+        return;
+    }
+    $user = user_find((int)$id);
+    if ($user === false) db_fail();
+    $path = profile_photo_path($user['profile_photo'] ?? null);
+    $stream = $path ? @fopen($path, 'rb') : false;
+    if (!$stream) {
+        home_not_found();
+        return;
+    }
+    $types = ['jpg' => 'image/jpeg', 'png' => 'image/png', 'webp' => 'image/webp'];
+    header('Content-Type: ' . $types[pathinfo($path, PATHINFO_EXTENSION)]);
+    header('X-Content-Type-Options: nosniff');
+    header('Content-Disposition: inline; filename="profile.' . pathinfo($path, PATHINFO_EXTENSION) . '"');
+    header('Cache-Control: private, no-store');
+    session_write_close();
+    fpassthru($stream);
+    fclose($stream);
 }
 
 // Form post: add or edit one address (id 0 = a new one).

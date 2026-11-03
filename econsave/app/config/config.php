@@ -7,10 +7,10 @@ $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https:
 $host     = $_SERVER['HTTP_HOST'] ?? 'localhost';
 define('BASE_URL', $protocol . $host . '/econsave');
 
-define('DB_HOST', 'localhost');
-define('DB_NAME', 'econsave_db');
-define('DB_USER', 'root');
-define('DB_PASS', '');                         // XAMPP default is empty
+define('DB_HOST', getenv('ECONSAVE_DB_HOST') ?: 'localhost');
+define('DB_NAME', getenv('ECONSAVE_DB_NAME') ?: 'econsave_db');
+define('DB_USER', getenv('ECONSAVE_DB_USER') ?: 'root');
+define('DB_PASS', getenv('ECONSAVE_DB_PASS') !== false ? getenv('ECONSAVE_DB_PASS') : '');
 
 define('PASSWORD_RESET_MAIL_ENABLED', getenv('ECONSAVE_RESET_MAIL_ENABLED') === '1');
 define('PASSWORD_RESET_ORIGIN', rtrim(getenv('ECONSAVE_PUBLIC_URL') ?: 'http://localhost/econsave', '/'));

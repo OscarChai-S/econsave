@@ -8,6 +8,7 @@ CREATE TABLE users (
     full_name       VARCHAR(60)  NOT NULL,
     email           VARCHAR(120) NOT NULL UNIQUE,
     phone           VARCHAR(15)  NOT NULL,
+    profile_photo   VARCHAR(80)  NULL,
     password_hash   VARCHAR(255) NOT NULL,
     role            ENUM('customer','vendor','staff','admin') NOT NULL DEFAULT 'customer',
     store_name      VARCHAR(60)  NULL,

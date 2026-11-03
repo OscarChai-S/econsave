@@ -156,6 +156,10 @@ small { opacity: .8; }
 .avatar { width: 44px; height: 44px; border-radius: 50%; background: var(--primary); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 1.1rem; flex: none; }
 .avatar.big { width: 76px; height: 76px; font-size: 2rem; }
 .avatar.small { width: 34px; height: 34px; font-size: .95rem; }
+.avatar { overflow: hidden; }
+.avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.member-details dt { font-weight: 600; margin-top: 12px; }
+.member-details dd { margin: 4px 0 0; overflow-wrap: anywhere; }
 .menu-links { display: grid; padding: 8px; }
 .nav .menu-links a { display: flex; justify-content: space-between; padding: 10px 12px; border-radius: 10px; text-decoration: none; font-weight: 500; color: var(--ink); }
 .nav .menu-links a::after { content: "›"; opacity: .45; }

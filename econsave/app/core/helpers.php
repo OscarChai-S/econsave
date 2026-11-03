@@ -308,6 +308,7 @@ function session_refresh() {
     $_SESSION['user']['role']  = $row['role'];
     $_SESSION['user']['name']  = $row['full_name'];
     $_SESSION['user']['email'] = $row['email'];
+    $_SESSION['user']['profile_photo'] = $row['profile_photo'] ?? null;
 }
 
 // A text value from the address bar (?q=...) as a trimmed string (empty if missing or not text).

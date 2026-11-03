@@ -1,12 +1,6 @@
 <?php
 
-function recovery_mail_available() {
-    $origin = parse_url(PASSWORD_RESET_ORIGIN);
-    $local = in_array($origin['host'] ?? '', ['localhost', '127.0.0.1', '::1'], true);
-    return PASSWORD_RESET_MAIL_ENABLED && filter_var(PASSWORD_RESET_FROM, FILTER_VALIDATE_EMAIL)
-        && (($origin['scheme'] ?? '') === 'https' || ($local && ($origin['scheme'] ?? '') === 'http'))
-        && !isset($origin['user']) && !isset($origin['pass']) && !isset($origin['query']) && !isset($origin['fragment']);
-}
+require_once APP_PATH . '/core/recovery_mail.php';
 
 function recovery_forgot() {
     $errors = [];
@@ -37,7 +31,7 @@ function recovery_forgot() {
                     $sent = true;
                     if ($userId) {
                         $url = PASSWORD_RESET_ORIGIN . '/auth/reset?token=' . rawurlencode($token);
-                        $delivered = @mail($email, 'Reset your Econsave password', "Use this link within 30 minutes to choose a new password:\n\n" . $url . "\n\nIf you did not request this, you can ignore this email.", 'From: ' . PASSWORD_RESET_FROM);
+                        $delivered = recovery_send_mail($email, 'Reset your Econsave password', "Use this link within 30 minutes to choose a new password:\n\n" . $url . "\n\nIf you did not request this, you can ignore this email.");
                         if (!$delivered) db_query('UPDATE password_reset_tokens SET used_at = UTC_TIMESTAMP() WHERE token_hash = ?', 's', [$tokenHash]);
                     }
                 }

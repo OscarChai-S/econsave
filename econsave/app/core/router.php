@@ -31,6 +31,7 @@ function route() {
         'order/cancel'          => ['order',    'order_cancel'],
 
         'account/index'         => ['account',  'account_index'],
+        'account/photo'         => ['account',  'account_photo'],
         'account/address_save'  => ['account',  'account_address_save'],
         'account/address_delete'  => ['account',  'account_address_delete'],
         'account/address_default' => ['account',  'account_address_default'],
@@ -58,6 +59,7 @@ function route() {
         'admin/orders'          => ['admin',    'admin_orders'],
         'admin/order_status'    => ['admin',    'admin_order_status'],
         'admin/users'           => ['admin',    'admin_users'],
+        'admin/user'            => ['admin',    'admin_user'],
         'admin/user_status'     => ['admin',    'admin_user_status'],
         'admin/user_role'       => ['admin',    'admin_user_role'],
         'admin/vendors'         => ['admin',    'admin_vendors'],
