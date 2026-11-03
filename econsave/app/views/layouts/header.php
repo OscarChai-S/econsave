@@ -1,6 +1,11 @@
 <?php
 $currentUser = $_SESSION['user'] ?? null;
 $role = $currentUser['role'] ?? 'customer';
+$isShop = $view === 'shop/index';
+$navPage = explode('/', $view)[0];
+if (in_array($navPage, ['product', 'category'], true)) $navPage = 'shop';
+if ($view === 'order/checkout') $navPage = 'cart';
+$cartCount = cart_count();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -16,6 +21,7 @@ $role = $currentUser['role'] ?? 'customer';
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/style.css">
+    <noscript><style>@media(max-width:720px){.bar{flex-wrap:wrap}.nav-toggle{display:none}.nav{display:flex;position:static;flex-basis:100%;padding:16px 0;gap:8px}.menu-panel{display:block;position:static;visibility:visible;opacity:1;transform:none}.gear{display:none}}</style></noscript>
 </head>
 <body data-role="<?= e($role) ?>">
 <a class="skip" href="#main">Skip to content</a>
@@ -32,17 +38,17 @@ $role = $currentUser['role'] ?? 'customer';
         </div>
         <form class="header-search" method="get" action="<?= BASE_URL ?>/shop" role="search">
             <label class="sr" for="header-q">Search the shop</label>
-            <input id="header-q" type="search" name="q" placeholder="Search products" autocomplete="off">
-            <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
+            <input id="header-q" type="search" name="q" <?= $isShop ? 'form="shop-filters"' : '' ?> placeholder="Search products" autocomplete="off" value="<?= e(get_str('q')) ?>">
+            <button type="submit" <?= $isShop ? 'form="shop-filters"' : '' ?> aria-label="Search"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
         </form>
-        <button class="nav-toggle" aria-label="Menu" aria-expanded="false">☰</button>
-        <nav class="nav" id="nav">
-            <a href="<?= BASE_URL ?>/">Home</a>
-            <a href="<?= BASE_URL ?>/shop">Shop</a>
-            <a href="<?= BASE_URL ?>/#categories">Categories</a>
-            <a href="<?= BASE_URL ?>/cart">Cart<?php if (cart_count() > 0): ?> <span class="badge" aria-label="<?= cart_count() ?> items"><?= cart_count() ?></span><?php endif; ?></a>
+        <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">☰</button>
+        <nav class="nav" id="nav" aria-label="Main navigation">
+            <a href="<?= BASE_URL ?>/" data-home-section="home" <?= $navPage === 'home' && $view === 'home/index' ? 'aria-current="page"' : '' ?>>Home</a>
+            <a href="<?= BASE_URL ?>/#categories" data-home-section="categories">Categories</a>
+            <a href="<?= BASE_URL ?>/shop" <?= $navPage === 'shop' ? 'aria-current="page"' : '' ?>>Shop</a>
+            <a href="<?= BASE_URL ?>/cart" <?= $navPage === 'cart' ? 'aria-current="page"' : '' ?>>Cart <span class="badge" data-cart-count aria-label="<?= $cartCount ?> <?= $cartCount === 1 ? 'item' : 'items' ?>" <?= $cartCount === 0 ? 'hidden' : '' ?>><?= $cartCount ?></span></a>
             <?php if ($currentUser && can_sell($role)): ?>
-                <a href="<?= BASE_URL ?>/sell">Sell</a>
+                <a href="<?= BASE_URL ?>/sell" <?= $navPage === 'sell' ? 'aria-current="page"' : '' ?>>Sell</a>
             <?php endif; ?>
 
             <?php if ($currentUser): ?>
@@ -70,12 +76,13 @@ $role = $currentUser['role'] ?? 'customer';
                     </div>
                 </div>
             <?php else: ?>
-                <a class="btn-small" href="<?= BASE_URL ?>/auth/login">Login</a>
+                <a class="btn-small" href="<?= BASE_URL ?>/auth/login" <?= $navPage === 'auth' ? 'aria-current="page"' : '' ?>>Login</a>
             <?php endif; ?>
         </nav>
     </div>
 </header>
 <main id="main">
+<div class="sr" id="live-feedback" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 <?php if (!empty($_SESSION['notice'])): list($noticeType, $noticeText) = $_SESSION['notice']; unset($_SESSION['notice']); ?>
     <div class="toast toast-<?= e($noticeType) ?>" role="status"><?= e($noticeText) ?></div>
 <?php endif; ?>

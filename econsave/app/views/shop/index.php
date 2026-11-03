@@ -9,12 +9,7 @@
 <section class="section">
     <div class="wrap shop">
 
-        <form method="get" action="<?= BASE_URL ?>/shop" class="shop-filters" role="search" data-live="#shop-results">
-            <div class="filter-group">
-                <label for="shop-q">Search</label>
-                <input type="search" id="shop-q" name="q" value="<?= e($q) ?>" placeholder="e.g. milk, bananas" autocomplete="off">
-            </div>
-
+        <form method="get" action="<?= BASE_URL ?>/shop" id="shop-filters" class="shop-filters" aria-label="Product filters" tabindex="0" data-live="#shop-results">
             <fieldset class="filter-group">
                 <legend>Category</legend>
                 <label class="choice">
@@ -55,11 +50,11 @@
             </div>
 
             <noscript><button class="btn" type="submit">Apply filters</button></noscript>
-            <a class="link-btn clear-filters" href="<?= BASE_URL ?>/shop">Clear all filters</a>
+            <a class="link-btn clear-filters" data-live-link="#shop-results" href="<?= BASE_URL ?>/shop">Clear all filters</a>
         </form>
 
-        <div class="shop-main" id="shop-results">
-            <p class="shop-top">
+        <div class="shop-main" id="shop-results" tabindex="-1" aria-label="Product results">
+            <p class="shop-top" data-results-summary>
                 <strong><?= (int)$total ?></strong> product<?= $total === 1 ? '' : 's' ?>
                 <?php if ($category): ?>in <strong><?= e($category['name']) ?></strong><?php endif; ?>
                 <?php if ($q !== ''): ?>for “<?= e($q) ?>”<?php endif; ?>

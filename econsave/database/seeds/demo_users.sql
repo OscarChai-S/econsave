@@ -1,5 +1,5 @@
 -- Demo accounts for testing each role. Password for all four: Econsave123
--- Import this AFTER econsave.sql. Delete these accounts before you submit or publish the project.
+-- Import this AFTER setup/econsave.sql. Delete these accounts before you submit or publish the project.
 USE econsave_db;
 INSERT IGNORE INTO users (full_name, email, phone, password_hash, role, store_name, business_reg_no, status) VALUES
 ('Aisyah Rahman',      'customer@econsave.test', '0123456789', '$2y$12$ql1de5pjwzx30Ww1MCkHAuN2GVZDbukxERv4V0FUy28vAl9oxMPGC', 'customer', NULL, NULL, 'active'),

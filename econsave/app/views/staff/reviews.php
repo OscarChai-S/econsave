@@ -3,7 +3,7 @@
         <?php $panel = 'staff'; $here = 'reviews'; require APP_PATH . '/views/partials/panel_nav.php'; ?>
         <div class="console-main">
             <div class="console-head"><div><h1>Product reviews</h1>
-                <p class="sub">Vendors' new listings, and changes to a price, photo or name, wait here until you approve them.</p></div></div>
+                <p class="sub">Review vendors' new listings and changes to product information before they go on sale.</p></div></div>
 
             <?php if (!$products): ?>
                 <div class="box empty-box"><p>Nothing is waiting for review. Nice work.</p></div>
@@ -19,6 +19,13 @@
                            <small>Category</small> <strong><?= e($p['category_name']) ?></strong> ·
                            <small>Sent</small> <?= e(fmt_date($p['created_at'])) ?></p>
                         <?php if ($p['description'] !== ''): ?><p><?= nl2br(e($p['description'])) ?></p><?php endif; ?>
+                        <?php if (!empty($p['brand']) || !empty($p['origin']) || !empty($p['ingredients']) || !empty($p['storage'])): ?>
+                            <dl class="product-facts">
+                                <?php foreach (['brand' => 'Brand', 'origin' => 'Origin', 'ingredients' => 'Ingredients and allergens', 'storage' => 'Storage'] as $key => $label): ?>
+                                    <?php if (!empty($p[$key])): ?><div><dt><?= $label ?></dt><dd><?= nl2br(e($p[$key])) ?></dd></div><?php endif; ?>
+                                <?php endforeach; ?>
+                            </dl>
+                        <?php endif; ?>
                     </div>
                     <div class="review-actions">
                         <form method="post" action="<?= BASE_URL ?>/staff/review">

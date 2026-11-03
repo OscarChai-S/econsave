@@ -1,4 +1,4 @@
--- Run this ONLY if you already imported an earlier econsave.sql (no addresses table yet).
+-- Existing databases only: use this when the addresses table has not been created.
 -- In phpMyAdmin: select econsave_db, open the Import tab, choose this file.
 USE econsave_db;
 CREATE TABLE IF NOT EXISTS addresses (

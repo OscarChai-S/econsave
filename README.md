@@ -8,5 +8,31 @@ Move **econsave** folder to `C:\xampp\htdocs\econsave`
 1. Open XAMPP Control Panel
 2. Start **Apache** & **MySQL**
 3. Open `http://localhost/phpmyadmin`
-4. Import all .sql files from `C:\xampp\htdocs\econsave\database` **ONCE**
+4. For a new database, import `econsave/database/setup/econsave.sql` **once**. Optionally import `econsave/database/seeds/demo_users.sql` afterward for test accounts.
 5. Open `http://localhost/econsave/` to view the website
+
+# Database files
+
+| Folder | Purpose |
+| --- | --- |
+| `econsave/database/setup/` | Complete database setup for a fresh installation |
+| `econsave/database/seeds/` | Optional demo accounts and test data |
+| `econsave/database/migrations/` | Numbered updates for existing databases |
+
+If you already have a database, use only the migrations it needs. The current setup file already includes migrations `001` through `006`; do not import them after a fresh setup.
+
+See the [database instructions](econsave/database/README.md) for migration prerequisites and future updates.
+
+# Storefront and account recovery
+
+For an existing database with migrations `001`–`004`, apply `005_add_support_and_password_recovery.sql` and then `006_add_product_information.sql`. These preserve existing accounts, products and orders.
+
+The Help page saves requests to the administrator's Support inbox, including when email recovery is unavailable. Administrators must verify identity before helping with account access; a help request never grants access by itself.
+
+Password reset email is disabled until a mail transport is configured in PHP. Set `ECONSAVE_RESET_MAIL_ENABLED=1`, `ECONSAVE_MAIL_FROM` to a valid sender, and `ECONSAVE_PUBLIC_URL` to the canonical public application URL. Use HTTPS outside localhost. Restart Apache after changing its environment. Reset tokens are hashed in the database, expire after 30 minutes, and are consumed once; successful reset invalidates other reset links and existing authenticated sessions when they next refresh. Test delivery with a controlled mailbox before enabling this in a deployed environment.
+
+Existing sessions created before password-fingerprint checks were introduced need to log in again after this upgrade.
+
+Delivery windows are dated requests, close one hour before their start, and do not represent a capacity reservation. Connect an actual fulfilment-capacity service before advertising guaranteed slots or coverage.
+
+Product brand, origin, ingredients/allergens and storage fields are optional seller-supplied facts and follow the existing listing-review rules. Upload genuine product photographs through Sell. The original storefront design and emoji image fallback were restored on request; supplier fields remain available to sellers and reviewers.

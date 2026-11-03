@@ -1,0 +1,19 @@
+# GitHub CLI network and credential access in the sandbox
+
+- Date: 2026-11-03
+- Context: create a pull request for the current repository changes.
+- Intended action: check GitHub authentication, the repository default branch, and existing open pull requests using `gh`.
+
+## Symptoms and impact
+
+Within the default sandbox, `gh auth status` reported that the configured tokens were invalid. Both `gh repo view` and `gh pr list` then failed with `connectex: An attempt was made to access a socket in a way forbidden by its access permissions.` Repository inspection and pull request creation could not proceed through these sandboxed requests.
+
+## Cause and recovery
+
+The sandbox restricts network access and access to the credential store. The authentication warning did not indicate that credentials actually needed replacing: rerunning the same read-only checks with `sandbox_permissions=require_escalated` succeeded, authenticated through the existing keyring, returned the repository default branch, and confirmed there were no open pull requests.
+
+No credentials were changed or copied. Token values and account identifiers are intentionally omitted from this note.
+
+## Future workflows
+
+When GitHub commands fail with this socket error, retry the required command through the approved escalation mechanism. Verify authentication outside the sandbox before asking the user to sign in again. Continue to use the existing credential helper, and never print or persist credential values.

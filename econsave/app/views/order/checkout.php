@@ -22,25 +22,28 @@
                     </header>
                     <p><?= e($address['recipient']) ?> · <?= e($address['phone']) ?></p>
                     <p><?= e($address['line']) ?><br><?= e($address['postcode']) ?> <?= e($address['city']) ?></p>
-                    <div class="actions"><a class="btn-outline" href="<?= BASE_URL ?>/account?next=checkout#addresses">Change or add an address</a></div>
+                    <div class="actions"><button class="btn-outline" type="submit" name="intent" value="address" formnovalidate>Change or add an address</button></div>
                 </article>
 
-                <h2>Delivery time</h2>
+                <h2>Requested delivery window</h2>
                 <div class="field">
                     <label class="sr" for="co_slot">Delivery time</label>
-                    <select id="co_slot" name="slot">
+                    <select id="co_slot" name="slot" aria-describedby="co-slot-error" <?= err_attr($errors, 'slot') ?>>
+                        <option value="">Choose a dated delivery window</option>
                         <?php foreach ($slots as $s): ?><option <?= $old['slot'] === $s ? 'selected' : '' ?>><?= e($s) ?></option><?php endforeach; ?>
                     </select>
-                    <p class="field-error"><?= err_text($errors, 'slot') ?></p>
+                    <p class="field-error" id="co-slot-error"><?= err_text($errors, 'slot') ?></p>
                 </div>
+                <p class="hint">Windows close one hour before the start time. This is a delivery request, not a reserved slot.</p>
 
                 <h2>Payment</h2>
-                <fieldset class="options">
+                <fieldset class="options" aria-describedby="co-payment-error">
                     <legend class="sr">Payment method</legend>
                     <?php foreach ($methods as $key => $label): ?>
                         <label><input type="radio" name="payment" value="<?= e($key) ?>" <?= $old['payment'] === $key ? 'checked' : '' ?>> <?= e($label) ?></label>
                     <?php endforeach; ?>
                 </fieldset>
+                <p class="field-error" id="co-payment-error"><?= err_text($errors, 'payment') ?></p>
                 <p class="hint">No real payment is taken in this project. The method is only saved with your order.</p>
             </div>
 

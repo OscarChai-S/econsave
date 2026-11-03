@@ -1,4 +1,4 @@
-<section class="hero">
+<section class="hero" id="home">
     <div class="wrap">
         <h1>Groceries that are good for you and the planet.</h1>
         <p class="lead">Browse the whole Econsave shop in one place, or start from a category below.</p>
@@ -12,7 +12,6 @@
 <section class="explore" id="categories">
     <div class="wrap">
         <div class="stage">
-            <!-- Replace this file with your real image (keep the same name, or change the src) -->
             <img class="stage-img" src="<?= BASE_URL ?>/assets/images/shop-placeholder.svg"
                  alt="Illustration of the Econsave shop with category bubbles">
 

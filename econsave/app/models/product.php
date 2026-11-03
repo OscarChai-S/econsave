@@ -75,21 +75,21 @@ function product_count($f = []) {
 // $d keys: vendor_id (or null), category_id, name, description, price, unit, stock, icon, image, status, review_note
 function product_create($d) {
     return db_query(
-        'INSERT INTO products (vendor_id, category_id, name, description, price, unit, stock, icon, image, status, review_note)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        'iissdsissss',
+        'INSERT INTO products (vendor_id, category_id, name, description, price, unit, stock, icon, image, status, review_note, brand, ingredients, storage, origin)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'iissdsissssssss',
         [$d['vendor_id'], $d['category_id'], $d['name'], $d['description'], $d['price'],
-         $d['unit'], $d['stock'], $d['icon'], $d['image'], $d['status'], $d['review_note']]
+         $d['unit'], $d['stock'], $d['icon'], $d['image'], $d['status'], $d['review_note'], $d['brand'] ?? '', $d['ingredients'] ?? '', $d['storage'] ?? '', $d['origin'] ?? '']
     );
 }
 
 function product_update($id, $d) {
     return db_query(
         'UPDATE products SET vendor_id = ?, category_id = ?, name = ?, description = ?, price = ?,
-                unit = ?, stock = ?, icon = ?, image = ?, status = ?, review_note = ? WHERE id = ?',
-        'iissdsissssi',
+                unit = ?, stock = ?, icon = ?, image = ?, status = ?, review_note = ?, brand = ?, ingredients = ?, storage = ?, origin = ? WHERE id = ?',
+        'iissdsissssssssi',
         [$d['vendor_id'], $d['category_id'], $d['name'], $d['description'], $d['price'],
-         $d['unit'], $d['stock'], $d['icon'], $d['image'], $d['status'], $d['review_note'], (int)$id]
+         $d['unit'], $d['stock'], $d['icon'], $d['image'], $d['status'], $d['review_note'], $d['brand'] ?? '', $d['ingredients'] ?? '', $d['storage'] ?? '', $d['origin'] ?? '', (int)$id]
     );
 }
 
