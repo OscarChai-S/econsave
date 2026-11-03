@@ -50,53 +50,23 @@ enhanceFormAccessibility();
 (function () {
     const header = document.querySelector('.site-header');
     if (!header) return;
-    const filters = document.getElementById('shop-filters');
-    let sizing = false;
     function measure() {
-        sizing = false;
         document.documentElement.style.setProperty('--site-header-height', header.offsetHeight + 'px');
-        if (filters) {
-            const top = Math.max(header.offsetHeight + 16, filters.getBoundingClientRect().top);
-            filters.style.setProperty('--shop-filter-available-height', Math.max(160, window.innerHeight - top - 16) + 'px');
-        }
     }
     measure();
     if ('ResizeObserver' in window) new ResizeObserver(measure).observe(header);
     window.addEventListener('resize', measure);
-    if (filters) window.addEventListener('scroll', () => {
-        if (!sizing) { sizing = true; requestAnimationFrame(measure); }
-    }, { passive: true });
-
     const home = document.getElementById('home');
     const categories = document.getElementById('categories');
     const nav = document.getElementById('nav');
-    if (!home || !categories || !nav) return;
-    const links = [...nav.querySelectorAll('[data-home-section]')];
-    let destination = null;
-    let scheduled = false;
-
-    function activate(section) {
-        links.forEach(link => {
-            if (link.dataset.homeSection === section) link.setAttribute('aria-current', section === 'home' ? 'page' : 'location');
-            else link.removeAttribute('aria-current');
-        });
-    }
+    const homeLink = nav?.querySelector('[data-home-section="home"]');
+    if (!home || !categories || !homeLink) return;
 
     function sectionTop(section) {
         return section === 'home' ? 0 : window.scrollY + categories.getBoundingClientRect().top - header.offsetHeight;
     }
 
-    function update() {
-        scheduled = false;
-        if (destination && Math.abs(window.scrollY - sectionTop(destination)) > 2) return;
-        destination = null;
-        const bounds = categories.getBoundingClientRect();
-        activate(bounds.top <= header.offsetHeight + 2 && bounds.bottom > header.offsetHeight + 2 ? 'categories' : 'home');
-    }
-
     function navigate(section) {
-        destination = section;
-        activate(section);
         nav.classList.remove('open');
         document.querySelector('.nav-toggle')?.setAttribute('aria-expanded', 'false');
         window.scrollTo({
@@ -109,28 +79,15 @@ enhanceFormAccessibility();
         const link = event.target.closest('a[href]');
         if (!link || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
         const url = new URL(link.href);
-        const homeUrl = new URL(links[0].href);
+        const homeUrl = new URL(homeLink.href);
         if (url.origin !== homeUrl.origin || url.pathname.replace(/\/$/, '') !== homeUrl.pathname.replace(/\/$/, '') || url.search) return;
         if (url.hash && url.hash !== '#home' && url.hash !== '#categories') return;
         event.preventDefault();
         if (url.href !== location.href) history.pushState(null, '', url.href);
         navigate(url.hash === '#categories' ? 'categories' : 'home');
     });
-    window.addEventListener('scroll', () => {
-        if (!scheduled) {
-            scheduled = true;
-            requestAnimationFrame(update);
-        }
-    }, { passive: true });
-    window.addEventListener('scrollend', () => { destination = null; update(); });
-    window.addEventListener('wheel', () => { destination = null; }, { passive: true });
-    window.addEventListener('touchstart', () => { destination = null; }, { passive: true });
-    window.addEventListener('keydown', event => {
-        if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) destination = null;
-    });
     window.addEventListener('popstate', () => navigate(location.hash === '#categories' ? 'categories' : 'home'));
     window.addEventListener('hashchange', () => navigate(location.hash === '#categories' ? 'categories' : 'home'));
-    activate(location.hash === '#categories' ? 'categories' : 'home');
 })();
 
 function showCartFeedback(message, type = 'ok') {
@@ -146,7 +103,7 @@ function showCartFeedback(message, type = 'ok') {
 
 function updateCartBadge(count) {
     document.querySelectorAll('[data-cart-count]').forEach(badge => {
-        badge.textContent = count;
+        badge.textContent = count > 99 ? '99+' : count;
         badge.hidden = count === 0;
         badge.setAttribute('aria-label', count + (count === 1 ? ' item' : ' items'));
     });
@@ -220,6 +177,29 @@ document.addEventListener('submit', async event => {
     document.addEventListener('keydown', e => {
         if (e.key === 'Escape' && panel.classList.contains('open')) { setOpen(false); btn.focus(); }
     });
+})();
+
+(function () {
+    const date = document.getElementById('co_date');
+    const slot = document.getElementById('co_slot');
+    if (!date || !slot) return;
+    const options = [...slot.querySelectorAll('option[data-date]')];
+    const placeholder = slot.querySelector('option[value=""]');
+    function updateTimes() {
+        let available = false;
+        options.forEach(option => {
+            const matches = option.dataset.date === date.value;
+            option.disabled = !matches;
+            option.hidden = !matches;
+            option.textContent = option.dataset.time;
+            if (matches) available = true;
+        });
+        if (slot.selectedOptions[0]?.disabled) slot.value = '';
+        slot.disabled = !available;
+        placeholder.textContent = available ? 'Choose a delivery time' : (date.value ? 'No delivery times on this date' : 'Choose a delivery date first');
+    }
+    date.addEventListener('change', updateTimes);
+    updateTimes();
 })();
 
 // ---------- Colour vision mode (Settings page) ----------
@@ -403,8 +383,20 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
     let timer = null;
     let token = 0;
 
+    function normalizePriceRange(form) {
+        const minimum = form?.querySelector('#shop-min');
+        const maximum = form?.querySelector('#shop-max');
+        if (!minimum || !maximum) return;
+        maximum.min = minimum.value || '0';
+        if (Number.isFinite(minimum.valueAsNumber) && Number.isFinite(maximum.valueAsNumber) && maximum.valueAsNumber < minimum.valueAsNumber) {
+            maximum.value = minimum.value;
+        }
+    }
+    normalizePriceRange(document.getElementById('shop-filters'));
+
     // Builds /shop?q=milk from a form, leaving empty fields out so the address stays tidy
     function urlFor(form) {
+        normalizePriceRange(form);
         const params = new URLSearchParams();
         for (const [key, value] of new FormData(form)) {
             if (value !== '') params.append(key, value);
@@ -445,6 +437,7 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
                     if (input.type === 'radio' || input.type === 'checkbox') input.checked = freshInput.checked;
                     else input.value = freshInput.value;
                 });
+                normalizePriceRange(form);
             }
             if (feedback) {
                 const summary = old.querySelector('[data-results-summary]');
@@ -481,9 +474,16 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
     document.addEventListener('input', e => {
         const form = liveForm(e.target);
         if (!form) return;
+        if (e.target.id === 'shop-min') normalizePriceRange(form);
         ++token;
         clearTimeout(timer);
         timer = setTimeout(() => refresh(urlFor(form), form.dataset.live, false), 250);
+    });
+
+    document.addEventListener('change', event => {
+        if (event.target.id === 'shop-min' || event.target.id === 'shop-max') {
+            normalizePriceRange(liveForm(event.target));
+        }
     });
 
     document.addEventListener('submit', event => {

@@ -10,6 +10,7 @@ function shop_index() {
     $max = get_str('max');
     if (!is_numeric($min) || $min < 0) $min = '';
     if (!is_numeric($max) || $max < 0) $max = '';
+    if ($min !== '' && $max !== '' && (float)$max < (float)$min) $max = $min;
     $inStock = (get_str('instock') === '1');
     $page = max(1, (int)get_str('page'));
 

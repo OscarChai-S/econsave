@@ -33,6 +33,6 @@ Password reset email is disabled until a mail transport is configured in PHP. Se
 
 Existing sessions created before password-fingerprint checks were introduced need to log in again after this upgrade.
 
-Delivery windows are dated requests, close one hour before their start, and do not represent a capacity reservation. Connect an actual fulfilment-capacity service before advertising guaranteed slots or coverage.
+At checkout, choose a delivery date using the calendar, then choose one of the available times for that day. Changing the date clears the previous time selection. Delivery windows close one hour before their start and do not represent a capacity reservation. Connect an actual fulfilment-capacity service before advertising guaranteed slots or coverage.
 
 Product brand, origin, ingredients/allergens and storage fields are optional seller-supplied facts and follow the existing listing-review rules. Upload genuine product photographs through Sell. The original storefront design and emoji image fallback were restored on request; supplier fields remain available to sellers and reviewers.

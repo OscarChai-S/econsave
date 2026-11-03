@@ -9,3 +9,10 @@
 - Recovery: selected the browser with `cua.getBrowser({ url })`, then passed its returned `browserId` in the options to `cua.getTab`.
 - Result: the existing tab and its accessibility state became available.
 - Prevention: use `getBrowser({ url })` when the browser is unknown, then bind the URL with explicit browser options; reuse both handles throughout the task.
+
+## Recurrence: compact cart badge verification
+
+- Date: 2026-11-03.
+- The documented URL-only binding again returned `getTab({ url }) requires an explicit browser.`
+- Recovery: called `cua.getState()`, selected the current in-app browser and its existing tab by their returned IDs, and passed both IDs explicitly to `cua.getTab`.
+- Result: measured the selected cart link in the actual 690 × 715 viewport. Avoid relying on a URL-only binding even when the wrapper instructions show it as a valid entry point.

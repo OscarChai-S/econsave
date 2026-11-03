@@ -27,3 +27,10 @@ The README assumes that moving the application into `htdocs` is sufficient, but 
 Add an exact `/econsave` alias pointing to the checkout's `econsave/public` directory, grant local access, and configure per-directory rewriting to `index.php?url=...` for paths that are not existing files or directories. Use `RewriteBase /econsave/` when the public directory is served through an alias. Restart Apache after applying configuration changes.
 
 Document and validate this mapping as part of first-time setup. Keep application code and database scripts outside the served public directory. The database schema must also be initialized separately.
+
+## Follow-up: storefront navigation changes
+
+- Date: 2026-11-03.
+- A read-only check of the README's expected `htdocs` application directory failed with `Cannot find path ... because it does not exist.`
+- The active browser nevertheless shows the application under its expected localhost mount; absence of the physical `htdocs` directory does not establish that routing is broken.
+- Use the existing application's HTTP response and Apache alias configuration to identify the served checkout. Do not assume the README's copy-based setup or create a second installation for verification.

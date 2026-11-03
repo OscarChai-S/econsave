@@ -27,10 +27,20 @@
 
                 <h2>Requested delivery window</h2>
                 <div class="field">
-                    <label class="sr" for="co_slot">Delivery time</label>
-                    <select id="co_slot" name="slot" aria-describedby="co-slot-error" <?= err_attr($errors, 'slot') ?>>
-                        <option value="">Choose a dated delivery window</option>
-                        <?php foreach ($slots as $s): ?><option <?= $old['slot'] === $s ? 'selected' : '' ?>><?= e($s) ?></option><?php endforeach; ?>
+                    <label for="co_date">Delivery date</label>
+                    <input type="date" id="co_date" name="date" value="<?= e($old['date']) ?>"
+                           min="<?= e($dates[0] ?? '') ?>" max="<?= e($dates ? $dates[count($dates) - 1] : '') ?>"
+                           aria-describedby="co-date-error" required <?= err_attr($errors, 'date') ?>>
+                    <p class="field-error" id="co-date-error"><?= err_text($errors, 'date') ?></p>
+                </div>
+                <div class="field">
+                    <label for="co_slot">Delivery time</label>
+                    <select id="co_slot" name="slot" aria-describedby="co-slot-error" required <?= err_attr($errors, 'slot') ?>>
+                        <option value="">Choose a delivery time</option>
+                        <?php foreach ($windows as $window): ?>
+                            <option value="<?= e($window['slot']) ?>" data-date="<?= e($window['date']) ?>" data-time="<?= e($window['time']) ?>"
+                                    <?= $old['slot'] === $window['slot'] ? 'selected' : '' ?>><?= e($window['slot']) ?></option>
+                        <?php endforeach; ?>
                     </select>
                     <p class="field-error" id="co-slot-error"><?= err_text($errors, 'slot') ?></p>
                 </div>

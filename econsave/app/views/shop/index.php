@@ -9,7 +9,7 @@
 <section class="section">
     <div class="wrap shop">
 
-        <form method="get" action="<?= BASE_URL ?>/shop" id="shop-filters" class="shop-filters" aria-label="Product filters" tabindex="0" data-live="#shop-results">
+        <form method="get" action="<?= BASE_URL ?>/shop" id="shop-filters" class="shop-filters" aria-label="Product filters" data-live="#shop-results">
             <fieldset class="filter-group">
                 <legend>Category</legend>
                 <label class="choice">
@@ -31,7 +31,7 @@
                     <input type="number" id="shop-min" name="min" min="0" step="1" placeholder="Min" value="<?= e($min) ?>">
                     <span aria-hidden="true">to</span>
                     <label class="sr" for="shop-max">Highest price</label>
-                    <input type="number" id="shop-max" name="max" min="0" step="1" placeholder="Max" value="<?= e($max) ?>">
+                    <input type="number" id="shop-max" name="max" min="<?= e($min !== '' ? $min : '0') ?>" step="1" placeholder="Max" value="<?= e($max) ?>">
                 </div>
             </fieldset>
 

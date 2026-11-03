@@ -149,7 +149,7 @@ function account_status_class($status) {
     return $classes[$status] ?? 'draft';
 }
 
-function delivery_slots($now = null) {
+function delivery_windows($now = null) {
     $now = $now ?? new DateTimeImmutable('now', new DateTimeZone('Asia/Kuala_Lumpur'));
     $slots = [];
     foreach ([0, 1, 2] as $offset) {
@@ -157,10 +157,16 @@ function delivery_slots($now = null) {
         foreach ([[9, 11], [14, 16], [16, 18], [18, 20]] as $window) {
             $start = $day->setTime($window[0], 0);
             if ($start <= $now->modify('+60 minutes')) continue;
-            $slots[] = $start->format('D, j M Y, H:i') . '-' . sprintf('%02d:00', $window[1]);
+            $time = $start->format('H:i') . '-' . sprintf('%02d:00', $window[1]);
+            $slots[] = ['date' => $start->format('Y-m-d'), 'time' => $time,
+                        'slot' => $start->format('D, j M Y, ') . $time];
         }
     }
     return $slots;
+}
+
+function delivery_slots($now = null) {
+    return array_column(delivery_windows($now), 'slot');
 }
 
 function payment_methods() {
@@ -247,7 +253,6 @@ function menu_links($role) {
 function require_login() {
     if (empty($_SESSION['user'])) {
         $_SESSION['auth_next'] = safe_return_path(current_path());
-        if (empty($_SESSION['flash'])) $_SESSION['flash'] = 'Log in to continue.';
         redirect('/auth/login');
     }
 }
