@@ -9,7 +9,9 @@ function home_index() {
         $categories[] = ['name' => $c['name'], 'slug' => $c['slug'], 'icon' => $c['icon'],
                          'top' => (int)$c['bubble_top'], 'left' => (int)$c['bubble_left']];
     }
-    render('home/index', ['title' => 'Econsave Marketplace', 'categories' => $categories]);
+    $arrivals = product_list(['sort' => 'new', 'limit' => 8, 'in_stock' => true]);
+    if ($arrivals === false) db_fail();
+    render('home/index', ['title' => 'Econsave Marketplace', 'categories' => $categories, 'arrivals' => $arrivals]);
 }
 
 function home_not_found() {

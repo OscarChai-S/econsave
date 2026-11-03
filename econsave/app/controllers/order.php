@@ -3,7 +3,8 @@ function order_index() {
     redirect('/order/history');
 }
 
-// URL: /order/checkout   (shows the form, and places the order when it is submitted)
+// URL: /order/checkout   (shows the page, and places the order when it is submitted)
+// The order is delivered to the person's saved delivery address.
 function order_checkout() {
     require_login();
     $cart = cart_details();
@@ -12,29 +13,26 @@ function order_checkout() {
         notice('Your cart is empty.', 'error');
         redirect('/cart');
     }
-    $me = user_find($_SESSION['user']['id']);
-    if ($me === false) db_fail();
+    $userId = (int)$_SESSION['user']['id'];
+    $address = address_default($userId);
+    if ($address === false) db_fail();
+    if (!$address) {
+        notice('Add a delivery address to continue.', 'error');
+        redirect('/account?next=checkout#addresses');
+    }
 
     $slots = delivery_slots();
-    $old = ['name' => $me['full_name'], 'phone' => $me['phone'], 'address' => '', 'city' => '',
-            'postcode' => '', 'slot' => $slots[0], 'payment' => 'cod'];
+    $old = ['slot' => $slots[0], 'payment' => 'cod'];
     $errors = [];
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verify();
-        foreach (['name', 'phone', 'address', 'city', 'postcode', 'slot', 'payment'] as $key) {
-            $old[$key] = post_str($key);
-        }
-        $phone = preg_replace('/[\s-]/', '', $old['phone']);
+        $old['slot']    = post_str('slot');
+        $old['payment'] = post_str('payment');
 
-        if (!preg_match('/^\p{L}[\p{L}\s.\'-]{1,59}$/u', $old['name']))   $errors['name'] = 'Enter the name of the person receiving the order.';
-        if (!preg_match('/^(\+?60|0)1\d{8,9}$/', $phone))                 $errors['phone'] = 'Enter a valid Malaysian mobile number.';
-        if (!preg_match('/^.{5,160}$/su', $old['address']))               $errors['address'] = 'Enter your full address (5 to 160 characters).';
-        if (!preg_match('/^[\p{L}\s.\'-]{2,40}$/u', $old['city']))        $errors['city'] = 'Enter your city.';
-        if (!preg_match('/^\d{5}$/', $old['postcode']))                   $errors['postcode'] = 'Enter a 5-digit postcode.';
-        if (!in_array($old['slot'], $slots, true))                        $errors['slot'] = 'Choose a delivery time.';
-        if (!isset(payment_methods()[$old['payment']]))                   $errors['payment'] = 'Choose a payment method.';
-
+        if ((int)post_str('address_id') !== (int)$address['id']) $errors['form'] = 'Your delivery address changed. Please check it and place the order again.';
+        if (!in_array($old['slot'], $slots, true))                $errors['slot'] = 'Choose a delivery time.';
+        if (!isset(payment_methods()[$old['payment']]))           $errors['payment'] = 'Choose a payment method.';
         foreach ($cart['items'] as $it) {
             if ($it['short']) {
                 $errors['form'] = 'Only ' . (int)$it['stock'] . ' of "' . $it['name'] . '" left. Please lower its quantity in your cart.';
@@ -43,10 +41,10 @@ function order_checkout() {
         }
 
         if (!$errors) {
-            $ship = ['name' => $old['name'], 'phone' => $phone, 'address' => $old['address'], 'city' => $old['city'],
-                     'postcode' => $old['postcode'], 'slot' => $old['slot'], 'payment' => $old['payment']];
-            list($orderNo, $problem) = order_create($_SESSION['user']['id'], $ship, $cart['items'],
-                                                    $cart['subtotal'], $cart['delivery'], $cart['total']);
+            $ship = ['name' => $address['recipient'], 'phone' => $address['phone'], 'address' => $address['line'],
+                     'city' => $address['city'], 'postcode' => $address['postcode'],
+                     'slot' => $old['slot'], 'payment' => $old['payment']];
+            list($orderNo, $problem) = order_create($userId, $ship, $cart['items'], $cart['subtotal'], $cart['delivery'], $cart['total']);
             if ($orderNo) {
                 cart_clear();
                 notice('Order ' . $orderNo . ' placed. Thank you!');
@@ -56,8 +54,8 @@ function order_checkout() {
         }
     }
 
-    render('order/checkout', ['title' => 'Checkout', 'cart' => $cart, 'old' => $old, 'errors' => $errors,
-                              'slots' => $slots, 'methods' => payment_methods()]);
+    render('order/checkout', ['title' => 'Checkout', 'cart' => $cart, 'address' => $address, 'old' => $old,
+                              'errors' => $errors, 'slots' => $slots, 'methods' => payment_methods()]);
 }
 
 function order_history() {

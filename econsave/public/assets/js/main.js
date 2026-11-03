@@ -182,6 +182,20 @@ document.addEventListener('click', e => {
         d.showModal();
         return;
     }
+    // Add / edit address pop-up (the Add button sends empty values)
+    const addr = e.target.closest('[data-address-open]');
+    if (addr) {
+        const d = document.getElementById('address-dialog');
+        if (!d || !d.showModal || addr.disabled) return;
+        const f = d.querySelector('form');
+        ['id', 'label', 'recipient', 'phone', 'line', 'city', 'postcode'].forEach(name => { f.elements[name].value = addr.dataset[name] || ''; });
+        d.querySelector('[data-address-title]').textContent = addr.dataset.id ? 'Edit address' : 'Add an address';
+        d.querySelectorAll('.field-error').forEach(p => { p.textContent = ''; });
+        d.querySelectorAll('[aria-invalid]').forEach(i => i.removeAttribute('aria-invalid'));
+        d.showModal();
+        f.elements.label.focus();
+        return;
+    }
     const close = e.target.closest('[data-close]');
     if (close) {
         const d = close.closest('dialog');
@@ -197,7 +211,17 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
     let timer = null;
     let token = 0;
 
-    async function refresh(url, targetSelector) {
+    // Builds /shop?q=milk from a form, leaving empty fields out so the address stays tidy
+    function urlFor(form) {
+        const params = new URLSearchParams();
+        for (const [key, value] of new FormData(form)) {
+            if (value !== '') params.append(key, value);
+        }
+        const query = params.toString();
+        return form.action + (query ? '?' + query : '');
+    }
+
+    async function refresh(url, targetSelector, scrollUp) {
         const mine = ++token;
         try {
             const res = await fetch(url, { credentials: 'same-origin' });
@@ -208,6 +232,7 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
             if (mine !== token || !fresh || !old) return;
             old.innerHTML = fresh.innerHTML;
             history.replaceState(null, '', url);
+            if (scrollUp) old.scrollIntoView({ behavior: 'smooth', block: 'start' });
         } catch (err) { /* ignore: the form still works as a normal page */ }
     }
 
@@ -215,7 +240,7 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
         const form = e.target.closest('form[data-live]');
         if (!form) return;
         clearTimeout(timer);
-        timer = setTimeout(() => refresh(form.action + '?' + new URLSearchParams(new FormData(form)), form.dataset.live), 250);
+        timer = setTimeout(() => refresh(urlFor(form), form.dataset.live, false), 250);
     });
 
     // Filter chips (for example the role chips on the Users page) update the same list
@@ -223,7 +248,7 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
         const link = e.target.closest('a[data-live-link]');
         if (!link || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
         e.preventDefault();
-        refresh(link.href, link.dataset.liveLink);
+        refresh(link.href, link.dataset.liveLink, link.hasAttribute('data-scroll'));
         const form = document.querySelector('form[data-live]');
         if (form && form.elements.role) form.elements.role.value = new URL(link.href).searchParams.get('role') || '';
     });

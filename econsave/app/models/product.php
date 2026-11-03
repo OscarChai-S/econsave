@@ -26,28 +26,53 @@ function product_find_many($ids) {
     return $byId;
 }
 
-// Filters: statuses (default ['live']), category_id, vendor_id, vendor_only, q (search), sort, limit
-function product_list($f = []) {
+// Builds the WHERE part shared by product_list() and product_count().
+// Filters: statuses (default ['live']), category_id, vendor_id, vendor_only, q (search words),
+//          min_price, max_price, in_stock. $types and $params are filled in for db_query().
+function product_filter_sql($f, &$types, &$params) {
     $statuses = $f['statuses'] ?? ['live'];
-    $where  = ['p.status IN (' . implode(',', array_fill(0, count($statuses), '?')) . ')'];
-    $types  = str_repeat('s', count($statuses));
-    $params = array_values($statuses);
+    $where = ['p.status IN (' . implode(',', array_fill(0, count($statuses), '?')) . ')'];
+    $types .= str_repeat('s', count($statuses));
+    foreach ($statuses as $s) $params[] = $s;
 
     if (!empty($f['category_id'])) { $where[] = 'p.category_id = ?'; $types .= 'i'; $params[] = (int)$f['category_id']; }
     if (!empty($f['vendor_id']))   { $where[] = 'p.vendor_id = ?';   $types .= 'i'; $params[] = (int)$f['vendor_id']; }
     if (!empty($f['vendor_only'])) { $where[] = 'p.vendor_id IS NOT NULL'; }
     if (isset($f['q']) && $f['q'] !== '') { $where[] = 'p.name LIKE ?'; $types .= 's'; $params[] = '%' . $f['q'] . '%'; }
+    if (isset($f['min_price']) && $f['min_price'] !== '') { $where[] = 'p.price >= ?'; $types .= 'd'; $params[] = (float)$f['min_price']; }
+    if (isset($f['max_price']) && $f['max_price'] !== '') { $where[] = 'p.price <= ?'; $types .= 'd'; $params[] = (float)$f['max_price']; }
+    if (!empty($f['in_stock'])) { $where[] = 'p.stock > 0'; }
+    return implode(' AND ', $where);
+}
+
+// Also: sort (new, old, low, high, name, stock), limit, offset
+function product_list($f = []) {
+    $types = '';
+    $params = [];
+    $where = product_filter_sql($f, $types, $params);
 
     $orders = ['new' => 'p.id DESC', 'low' => 'p.price ASC', 'high' => 'p.price DESC',
                'name' => 'p.name ASC', 'old' => 'p.id ASC', 'stock' => 'p.stock ASC, p.name ASC'];
     $order = $orders[$f['sort'] ?? 'new'] ?? $orders['new'];
 
-    $sql = product_select() . ' WHERE ' . implode(' AND ', $where) . ' ORDER BY ' . $order;
-    if (!empty($f['limit'])) $sql .= ' LIMIT ' . (int)$f['limit'];
+    $sql = product_select() . ' WHERE ' . $where . ' ORDER BY ' . $order;
+    if (!empty($f['limit'])) {
+        $sql .= ' LIMIT ' . (int)$f['limit'];
+        if (!empty($f['offset'])) $sql .= ' OFFSET ' . (int)$f['offset'];
+    }
     return db_query($sql, $types, $params);
 }
 
-// $d keys: vendor_id (or null), category_id, name, description, price, unit, stock, icon, image, status
+// How many products match the same filters.
+function product_count($f = []) {
+    $types = '';
+    $params = [];
+    $where = product_filter_sql($f, $types, $params);
+    $rows = db_query('SELECT COUNT(*) AS n FROM products p WHERE ' . $where, $types, $params);
+    return $rows === false ? false : (int)$rows[0]['n'];
+}
+
+// $d keys: vendor_id (or null), category_id, name, description, price, unit, stock, icon, image, status, review_note
 function product_create($d) {
     return db_query(
         'INSERT INTO products (vendor_id, category_id, name, description, price, unit, stock, icon, image, status, review_note)

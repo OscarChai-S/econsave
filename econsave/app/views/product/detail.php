@@ -2,7 +2,7 @@
     <div class="wrap">
         <nav class="crumbs" aria-label="Breadcrumb">
             <a href="<?= BASE_URL ?>/">Home</a> /
-            <a href="<?= BASE_URL ?>/category/view/<?= e($product['category_slug']) ?>"><?= e($product['category_name']) ?></a> /
+            <a href="<?= BASE_URL ?>/shop?category=<?= e(rawurlencode($product['category_slug'])) ?>"><?= e($product['category_name']) ?></a> /
             <span><?= e($product['name']) ?></span>
         </nav>
     </div>

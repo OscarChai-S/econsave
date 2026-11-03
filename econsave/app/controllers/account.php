@@ -1,8 +1,9 @@
 <?php
-// URL: /account   (any logged-in user: profile, password and recent orders)
+// URL: /account   (any logged-in user: profile, password, delivery addresses and recent orders)
 function account_index() {
     require_login();
-    $me = user_find($_SESSION['user']['id']);
+    $userId = (int)$_SESSION['user']['id'];
+    $me = user_find($userId);
     if ($me === false) db_fail();
     if (!$me) redirect('/auth/logout');
 
@@ -41,8 +42,81 @@ function account_index() {
         }
     }
 
-    $orders = orders_for_user($me['id'], 3);
-    if ($orders === false) db_fail();
-    render('account/index', ['title' => 'My account', 'me' => $me, 'old' => $old, 'orders' => $orders,
-                             'profileErrors' => $profileErrors, 'passwordErrors' => $passwordErrors]);
+    $orders = orders_for_user($userId, 3);
+    $addresses = address_list($userId);
+    if ($orders === false || $addresses === false) db_fail();
+
+    // After a failed address form we show the pop-up again with the errors
+    $addressForm = $_SESSION['address_form'] ?? null;
+    unset($_SESSION['address_form']);
+
+    render('account/index', [
+        'title' => 'My account', 'me' => $me, 'old' => $old, 'orders' => $orders,
+        'profileErrors' => $profileErrors, 'passwordErrors' => $passwordErrors,
+        'addresses' => $addresses, 'addressForm' => $addressForm,
+        'next' => (get_str('next') === 'checkout') ? 'checkout' : '',
+    ]);
+}
+
+// Form post: add or edit one address (id 0 = a new one).
+function account_address_save() {
+    require_login();
+    post_only();
+    $userId = (int)$_SESSION['user']['id'];
+    $id   = (int)post_str('id');
+    $next = (post_str('next') === 'checkout') ? 'checkout' : '';
+    $back = '/account' . ($next ? '?next=checkout' : '') . '#addresses';
+
+    $data = ['label' => post_str('label'), 'recipient' => post_str('recipient'), 'phone' => post_str('phone'),
+             'line' => post_str('line'), 'city' => post_str('city'), 'postcode' => post_str('postcode')];
+    $errors = address_validate($data);
+    if ($errors) {
+        $_SESSION['address_form'] = ['old' => $data + ['id' => $id], 'errors' => $errors];
+        redirect($back);
+    }
+    $data['phone'] = preg_replace('/[\s-]/', '', $data['phone']);
+
+    if ($id > 0) {
+        $existing = address_find($id, $userId);
+        if ($existing === false) db_fail();
+        if (!$existing) { notice('That address was not found.', 'error'); redirect($back); }
+        if (!address_update($id, $userId, $data)) db_fail();
+        notice('Address updated.');
+    } else {
+        $count = address_count($userId);
+        if ($count === false) db_fail();
+        if ($count >= MAX_ADDRESSES) {
+            notice('You can save up to ' . MAX_ADDRESSES . ' addresses. Delete one first.', 'error');
+            redirect($back);
+        }
+        if (!address_create($userId, $data)) db_fail();
+        notice('Address saved.');
+    }
+    redirect($next === 'checkout' ? '/order/checkout' : '/account#addresses');
+}
+
+// Form post: choose which saved address is used for delivery.
+function account_address_default() {
+    require_login();
+    post_only();
+    $userId = (int)$_SESSION['user']['id'];
+    $next = (post_str('next') === 'checkout') ? 'checkout' : '';
+    $address = address_find((int)post_str('id'), $userId);
+    if ($address === false) db_fail();
+    if (!$address) {
+        notice('That address was not found.', 'error');
+        redirect('/account#addresses');
+    }
+    if (!address_set_default($address['id'], $userId)) db_fail();
+    notice('"' . $address['label'] . '" is now your delivery address.');
+    redirect($next === 'checkout' ? '/order/checkout' : '/account#addresses');
+}
+
+// Form post: delete one address.
+function account_address_delete() {
+    require_login();
+    post_only();
+    if (!address_delete((int)post_str('id'), (int)$_SESSION['user']['id'])) db_fail();
+    notice('Address deleted.');
+    redirect('/account#addresses');
 }

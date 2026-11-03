@@ -10,6 +10,7 @@ require_once APP_PATH . '/core/router.php';
 require_once APP_PATH . '/models/user.php';
 require_once APP_PATH . '/models/category.php';
 require_once APP_PATH . '/models/product.php';
+require_once APP_PATH . '/models/address.php';
 require_once APP_PATH . '/models/cart.php';
 require_once APP_PATH . '/models/order.php';
 require_once APP_PATH . '/controllers/home.php';

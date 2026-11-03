@@ -274,3 +274,9 @@ function session_refresh() {
     $_SESSION['user']['name']  = $row['full_name'];
     $_SESSION['user']['email'] = $row['email'];
 }
+
+// A text value from the address bar (?q=...) as a trimmed string (empty if missing or not text).
+function get_str($key) {
+    $value = $_GET[$key] ?? '';
+    return is_string($value) ? trim($value) : '';
+}

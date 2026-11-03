@@ -10,6 +10,7 @@ function route() {
         'auth/register'         => ['auth',     'auth_register'],
         'auth/logout'           => ['auth',     'auth_logout'],
 
+        'shop/index'            => ['shop',     'shop_index'],          // everything, with filters
         'category/index'        => ['category', 'category_index'],
         'category/view'         => ['category', 'category_view'],       // /category/view/<slug>
         'product/index'         => ['product',  'product_index'],
@@ -25,6 +26,9 @@ function route() {
         'order/cancel'          => ['order',    'order_cancel'],
 
         'account/index'         => ['account',  'account_index'],
+        'account/address_save'  => ['account',  'account_address_save'],
+        'account/address_delete'  => ['account',  'account_address_delete'],
+        'account/address_default' => ['account',  'account_address_default'],
         'settings/index'        => ['settings', 'settings_index'],
 
         'sell/index'            => ['sell',     'sell_index'],

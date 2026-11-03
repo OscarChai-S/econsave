@@ -1,11 +1,7 @@
 <?php
-// URL: /product   (all products; optional ?q=search words and ?sort=)
+// URL: /product   (the old list page: the shop replaces it)
 function product_index() {
-    $q    = isset($_GET['q']) && is_string($_GET['q']) ? trim($_GET['q']) : '';
-    $sort = isset($_GET['sort']) && is_string($_GET['sort']) ? $_GET['sort'] : 'new';
-    $products = product_list(['q' => $q, 'sort' => $sort]);
-    if ($products === false) db_fail();
-    render('product/list', ['title' => 'All products', 'products' => $products, 'q' => $q, 'sort' => $sort]);
+    redirect('/shop');
 }
 
 // URL: /product/detail/<id>

@@ -30,9 +30,15 @@ $role = $currentUser['role'] ?? 'customer';
                 <span class="role-tag"><?= e(role_label($role)) ?></span>
             <?php endif; ?>
         </div>
+        <form class="header-search" method="get" action="<?= BASE_URL ?>/shop" role="search">
+            <label class="sr" for="header-q">Search the shop</label>
+            <input id="header-q" type="search" name="q" placeholder="Search products" autocomplete="off">
+            <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
+        </form>
         <button class="nav-toggle" aria-label="Menu" aria-expanded="false">☰</button>
         <nav class="nav" id="nav">
             <a href="<?= BASE_URL ?>/">Home</a>
+            <a href="<?= BASE_URL ?>/shop">Shop</a>
             <a href="<?= BASE_URL ?>/#categories">Categories</a>
             <a href="<?= BASE_URL ?>/cart">Cart<?php if (cart_count() > 0): ?> <span class="badge" aria-label="<?= cart_count() ?> items"><?= cart_count() ?></span><?php endif; ?></a>
             <?php if ($currentUser && can_sell($role)): ?>

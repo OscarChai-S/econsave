@@ -32,3 +32,10 @@ function category_update($id, $name, $icon, $blurb, $top, $left) {
         [$name, $icon, $blurb, (int)$top, (int)$left, (int)$id]
     );
 }
+
+// Every category with the number of live products in it: used by the shop filters.
+function category_counts() {
+    return db_query("SELECT c.id, c.slug, c.name, c.icon, COUNT(p.id) AS n
+                     FROM categories c LEFT JOIN products p ON p.category_id = c.id AND p.status = 'live'
+                     GROUP BY c.id, c.slug, c.name, c.icon ORDER BY c.id");
+}

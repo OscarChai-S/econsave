@@ -1,3 +1,9 @@
+<?php
+$af  = $addressForm['old'] ?? ['id' => 0, 'label' => '', 'recipient' => '', 'phone' => '', 'line' => '', 'city' => '', 'postcode' => ''];
+$ae  = $addressForm['errors'] ?? [];
+$openAddress = ($addressForm !== null) || ($next === 'checkout' && !$addresses);
+$full = (count($addresses) >= MAX_ADDRESSES);
+?>
 <section class="page-head">
     <div class="wrap">
         <div class="profile">
@@ -12,6 +18,56 @@
 
 <section class="section">
     <div class="wrap">
+
+        <div class="box" id="addresses">
+            <div class="box-head">
+                <h2>Delivery addresses</h2>
+                <button type="button" class="btn" data-address-open data-id="" data-label="" data-recipient="<?= e($me['full_name']) ?>"
+                        data-phone="<?= e($me['phone']) ?>" data-line="" data-city="" data-postcode="" <?= $full ? 'disabled' : '' ?>>Add an address</button>
+            </div>
+            <p class="sub">Save up to <?= MAX_ADDRESSES ?> addresses. The one marked “Delivery address” is where your orders go.</p>
+
+            <?php if ($next === 'checkout' && $addresses): ?>
+                <div class="banner">
+                    <span>Choose your delivery address, then carry on to checkout.</span>
+                    <a class="btn" href="<?= BASE_URL ?>/order/checkout">Continue to checkout</a>
+                </div>
+            <?php endif; ?>
+
+            <?php if (!$addresses): ?>
+                <p class="empty">You haven't saved an address yet.</p>
+            <?php else: ?>
+                <div class="address-grid">
+                    <?php foreach ($addresses as $a): $isDefault = ((int)$a['is_default'] === 1); ?>
+                        <article class="address-card <?= $isDefault ? 'is-default' : '' ?>">
+                            <header>
+                                <strong><?= e($a['label']) ?></strong>
+                                <?php if ($isDefault): ?><span class="pill pill-approved">Delivery address</span><?php endif; ?>
+                            </header>
+                            <p><?= e($a['recipient']) ?> · <?= e($a['phone']) ?></p>
+                            <p><?= e($a['line']) ?><br><?= e($a['postcode']) ?> <?= e($a['city']) ?></p>
+                            <div class="actions">
+                                <?php if (!$isDefault): ?>
+                                    <form method="post" action="<?= BASE_URL ?>/account/address_default" class="inline">
+                                        <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="id" value="<?= (int)$a['id'] ?>">
+                                        <input type="hidden" name="next" value="<?= e($next) ?>">
+                                        <button type="submit" class="btn-outline">Use for delivery</button>
+                                    </form>
+                                <?php endif; ?>
+                                <button type="button" class="btn-outline" data-address-open data-id="<?= (int)$a['id'] ?>"
+                                        data-label="<?= e($a['label']) ?>" data-recipient="<?= e($a['recipient']) ?>" data-phone="<?= e($a['phone']) ?>"
+                                        data-line="<?= e($a['line']) ?>" data-city="<?= e($a['city']) ?>" data-postcode="<?= e($a['postcode']) ?>">Edit</button>
+                                <form method="post" action="<?= BASE_URL ?>/account/address_delete" class="inline" onsubmit="return confirm('Delete this address?');">
+                                    <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="id" value="<?= (int)$a['id'] ?>">
+                                    <button type="submit" class="btn-outline danger">Delete</button>
+                                </form>
+                            </div>
+                        </article>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </div>
+
         <div class="two-col even">
             <div class="box">
                 <h2>Profile</h2>
@@ -20,13 +76,13 @@
                     <input type="hidden" name="form" value="profile">
                     <div class="field">
                         <label for="ac_name">Full name</label>
-                        <input type="text" id="ac_name" name="full_name" value="<?= e($old['full_name']) ?>" <?= isset($profileErrors['full_name']) ? 'aria-invalid="true"' : '' ?>>
-                        <p class="field-error"><?= e($profileErrors['full_name'] ?? '') ?></p>
+                        <input type="text" id="ac_name" name="full_name" value="<?= e($old['full_name']) ?>" <?= err_attr($profileErrors, 'full_name') ?>>
+                        <p class="field-error"><?= err_text($profileErrors, 'full_name') ?></p>
                     </div>
                     <div class="field">
                         <label for="ac_phone">Mobile number</label>
-                        <input type="tel" id="ac_phone" name="phone" value="<?= e($old['phone']) ?>" <?= isset($profileErrors['phone']) ? 'aria-invalid="true"' : '' ?>>
-                        <p class="field-error"><?= e($profileErrors['phone'] ?? '') ?></p>
+                        <input type="tel" id="ac_phone" name="phone" value="<?= e($old['phone']) ?>" <?= err_attr($profileErrors, 'phone') ?>>
+                        <p class="field-error"><?= err_text($profileErrors, 'phone') ?></p>
                     </div>
                     <p class="hint">Email: <?= e($me['email']) ?></p>
                     <?php if ($me['role'] === 'vendor'): ?><p class="hint">Store: <?= e($me['store_name']) ?> · <?= e(account_status_label($me['status'])) ?></p><?php endif; ?>
@@ -42,8 +98,8 @@
                     <?php foreach ([['current_password', 'Current password', 'current-password'], ['new_password', 'New password', 'new-password'], ['confirm_password', 'Confirm new password', 'new-password']] as $f): ?>
                         <div class="field">
                             <label for="ac_<?= $f[0] ?>"><?= $f[1] ?></label>
-                            <input type="password" id="ac_<?= $f[0] ?>" name="<?= $f[0] ?>" autocomplete="<?= $f[2] ?>" <?= isset($passwordErrors[$f[0]]) ? 'aria-invalid="true"' : '' ?>>
-                            <p class="field-error"><?= e($passwordErrors[$f[0]] ?? '') ?></p>
+                            <input type="password" id="ac_<?= $f[0] ?>" name="<?= $f[0] ?>" autocomplete="<?= $f[2] ?>" <?= err_attr($passwordErrors, $f[0]) ?>>
+                            <p class="field-error"><?= err_text($passwordErrors, $f[0]) ?></p>
                         </div>
                     <?php endforeach; ?>
                     <button class="btn" type="submit">Change password</button>
@@ -72,3 +128,37 @@
         <?php endif; ?>
     </div>
 </section>
+
+<!-- Pop-up: add or edit an address -->
+<dialog id="address-dialog" aria-labelledby="address-title" <?= $openAddress ? 'data-open' : '' ?>>
+    <form method="post" action="<?= BASE_URL ?>/account/address_save" class="dialog-form" novalidate>
+        <input type="hidden" name="csrf" value="<?= $csrf ?>">
+        <input type="hidden" name="id" value="<?= (int)$af['id'] ?>">
+        <input type="hidden" name="next" value="<?= e($next) ?>">
+        <h2 id="address-title" data-address-title><?= (int)$af['id'] > 0 ? 'Edit address' : 'Add an address' ?></h2>
+        <div class="form-grid">
+            <div class="field"><label for="ad_label">Name this address</label>
+                <input type="text" id="ad_label" name="label" placeholder="Home, Office…" value="<?= e($af['label']) ?>" <?= err_attr($ae, 'label') ?>>
+                <p class="field-error"><?= err_text($ae, 'label') ?></p></div>
+            <div class="field"><label for="ad_recipient">Receiver's name</label>
+                <input type="text" id="ad_recipient" name="recipient" value="<?= e($af['recipient'] !== '' ? $af['recipient'] : ($addressForm ? '' : $me['full_name'])) ?>" <?= err_attr($ae, 'recipient') ?>>
+                <p class="field-error"><?= err_text($ae, 'recipient') ?></p></div>
+            <div class="field"><label for="ad_phone">Mobile number</label>
+                <input type="tel" id="ad_phone" name="phone" value="<?= e($af['phone'] !== '' ? $af['phone'] : ($addressForm ? '' : $me['phone'])) ?>" <?= err_attr($ae, 'phone') ?>>
+                <p class="field-error"><?= err_text($ae, 'phone') ?></p></div>
+            <div class="field"><label for="ad_postcode">Postcode</label>
+                <input type="text" id="ad_postcode" name="postcode" inputmode="numeric" maxlength="5" value="<?= e($af['postcode']) ?>" <?= err_attr($ae, 'postcode') ?>>
+                <p class="field-error"><?= err_text($ae, 'postcode') ?></p></div>
+            <div class="field full"><label for="ad_line">Street address</label>
+                <input type="text" id="ad_line" name="line" placeholder="House number, street, area" value="<?= e($af['line']) ?>" <?= err_attr($ae, 'line') ?>>
+                <p class="field-error"><?= err_text($ae, 'line') ?></p></div>
+            <div class="field full"><label for="ad_city">City</label>
+                <input type="text" id="ad_city" name="city" value="<?= e($af['city']) ?>" <?= err_attr($ae, 'city') ?>>
+                <p class="field-error"><?= err_text($ae, 'city') ?></p></div>
+        </div>
+        <div class="row">
+            <button class="btn" type="submit">Save address</button>
+            <button class="btn btn-ghost" type="button" data-close>Cancel</button>
+        </div>
+    </form>
+</dialog>
