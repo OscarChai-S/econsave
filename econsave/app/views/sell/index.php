@@ -84,6 +84,14 @@ $action = BASE_URL . ($editing ? '/sell/edit/' . (int)$product['id'] : '/sell');
                     <p class="hint">JPG, PNG or WebP, up to 2 MB.</p>
                     <p class="field-error"><?= err_text($errors, 'photo') ?></p>
                 </div>
+                <?php foreach (['brand' => 'Brand', 'origin' => 'Country or region of origin', 'ingredients' => 'Ingredients and allergens', 'storage' => 'Storage instructions'] as $key => $label): ?>
+                    <div class="field full">
+                        <label for="sl_<?= $key ?>"><?= $label ?> (optional)</label>
+                        <textarea id="sl_<?= $key ?>" name="<?= $key ?>" rows="<?= in_array($key, ['brand', 'origin'], true) ? 1 : 3 ?>" maxlength="<?= ['brand' => 80, 'origin' => 100, 'ingredients' => 1000, 'storage' => 500][$key] ?>" <?= err_attr($errors, $key) ?>><?= e($old[$key] ?? '') ?></textarea>
+                        <p class="field-error"><?= err_text($errors, $key) ?></p>
+                    </div>
+                <?php endforeach; ?>
+                <p class="hint full">Use the actual packaging or supplier information. Do not guess dietary, environmental or origin claims.</p>
             </div>
             <div class="row">
                 <button type="submit" name="action" value="publish" class="btn"><?= $publishLabel ?></button>
@@ -112,7 +120,7 @@ $action = BASE_URL . ($editing ? '/sell/edit/' . (int)$product['id'] : '/sell');
                     <li>Mention where it was grown or made.</li>
                     <li>Say how long it stays fresh.</li>
                     <li>Drafts are hidden from shoppers until you publish.</li>
-                    <?php if ($myRole === 'vendor'): ?><li>Staff check new listings, and any change to the price, photo or name, before they go on sale.</li><?php endif; ?>
+                    <?php if ($myRole === 'vendor'): ?><li>Staff check new listings and changes to product information before they go on sale. Stock-only updates do not require review.</li><?php endif; ?>
                 </ul>
             </div>
         </aside>

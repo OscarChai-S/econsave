@@ -22,7 +22,7 @@
                     <p class="few">Out of stock for now.</p>
                 <?php else: ?>
                     <p class="<?= (int)$product['stock'] <= 5 ? 'few' : 'instock' ?>"><?= (int)$product['stock'] <= 5 ? 'Only ' . (int)$product['stock'] . ' left' : 'In stock' ?></p>
-                    <form method="post" action="<?= BASE_URL ?>/cart/add" class="row">
+                    <form method="post" action="<?= BASE_URL ?>/cart/add" class="row" data-cart-add>
                         <input type="hidden" name="csrf" value="<?= $csrf ?>">
                         <input type="hidden" name="back" value="<?= e(current_path()) ?>">
                         <input type="hidden" name="id" value="<?= (int)$product['id'] ?>">

@@ -1,4 +1,4 @@
--- Econsave database. In phpMyAdmin: delete the old econsave_db first, then Import this file.
+-- Econsave database: first-time setup only. Import into a new, empty database.
 -- If emoji show as "?", set the import character set to utf-8.
 CREATE DATABASE IF NOT EXISTS econsave_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE econsave_db;
@@ -47,6 +47,10 @@ CREATE TABLE products (
     category_id INT UNSIGNED NOT NULL,
     name        VARCHAR(80)  NOT NULL,
     description TEXT         NOT NULL,
+    brand       VARCHAR(80)  NOT NULL DEFAULT '',
+    origin      VARCHAR(100) NOT NULL DEFAULT '',
+    ingredients TEXT         NULL,
+    storage     TEXT         NULL,
     price       DECIMAL(8,2) NOT NULL,
     unit        VARCHAR(20)  NOT NULL DEFAULT 'each',
     stock       INT UNSIGNED NOT NULL DEFAULT 0,
@@ -91,6 +95,35 @@ CREATE TABLE order_items (
 ) ENGINE=InnoDB;
 
 -- Starting categories (bubble positions match the first home page layout)
+CREATE TABLE support_messages (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id INT UNSIGNED NULL,
+    email VARCHAR(120) NOT NULL,
+    topic VARCHAR(20) NOT NULL,
+    message TEXT NOT NULL,
+    requester_hash CHAR(64) NOT NULL,
+    resolved_at DATETIME NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX support_queue (resolved_at, id),
+    INDEX support_throttle (requester_hash, created_at),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE password_reset_tokens (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id INT UNSIGNED NULL,
+    email_hash CHAR(64) NOT NULL,
+    requester_hash CHAR(64) NOT NULL,
+    token_hash CHAR(64) NOT NULL UNIQUE,
+    expires_at DATETIME NOT NULL,
+    used_at DATETIME NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX recovery_account (user_id),
+    INDEX recovery_throttle (email_hash, created_at),
+    INDEX recovery_requester (requester_hash, created_at),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 INSERT INTO categories (id, slug, name, icon, blurb, bubble_top, bubble_left) VALUES
 (1, 'fresh-produce', 'Fresh produce',  '🥬', 'Vegetables and fruit, picked fresh.',       22, 18),
 (2, 'meat-seafood',  'Meat & seafood', '🐟', 'Poultry, meat and the day''s catch.',       18, 50),

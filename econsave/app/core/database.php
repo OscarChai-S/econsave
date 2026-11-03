@@ -75,5 +75,5 @@ function db_rollback() {
 }
 
 function db_error_message() {
-    return 'Could not reach the database. Start MySQL in XAMPP and import database/econsave.sql.';
+    return 'Could not reach the database. Start MySQL in XAMPP. For first-time setup, import database/setup/econsave.sql.';
 }

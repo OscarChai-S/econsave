@@ -1,0 +1,7 @@
+USE econsave_db;
+
+ALTER TABLE products
+    ADD COLUMN brand VARCHAR(80) NOT NULL DEFAULT '',
+    ADD COLUMN origin VARCHAR(100) NOT NULL DEFAULT '',
+    ADD COLUMN ingredients TEXT NULL,
+    ADD COLUMN storage TEXT NULL;

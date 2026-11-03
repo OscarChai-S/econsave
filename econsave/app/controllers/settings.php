@@ -12,6 +12,5 @@ function settings_modes() {
 
 // URL: /settings  (any logged-in user)
 function settings_index() {
-    require_login();
     render('settings/index', ['title' => 'Settings', 'modes' => settings_modes()]);
 }

@@ -14,6 +14,11 @@ function order_checkout() {
         redirect('/cart');
     }
     $userId = (int)$_SESSION['user']['id'];
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        csrf_verify();
+        $_SESSION['checkout_draft'] = ['slot' => post_str('slot'), 'payment' => post_str('payment')];
+        if (post_str('intent') === 'address') redirect('/account?next=checkout#addresses');
+    }
     $address = address_default($userId);
     if ($address === false) db_fail();
     if (!$address) {
@@ -22,7 +27,9 @@ function order_checkout() {
     }
 
     $slots = delivery_slots();
-    $old = ['slot' => $slots[0], 'payment' => 'cod'];
+    $old = ($_SESSION['checkout_draft'] ?? []) + ['slot' => '', 'payment' => 'cod'];
+    if (!in_array($old['slot'], $slots, true)) $old['slot'] = '';
+    if (!isset(payment_methods()[$old['payment']])) $old['payment'] = 'cod';
     $errors = [];
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -31,7 +38,7 @@ function order_checkout() {
         $old['payment'] = post_str('payment');
 
         if ((int)post_str('address_id') !== (int)$address['id']) $errors['form'] = 'Your delivery address changed. Please check it and place the order again.';
-        if (!in_array($old['slot'], $slots, true))                $errors['slot'] = 'Choose a delivery time.';
+        if (!in_array($old['slot'], $slots, true))                $errors['slot'] = 'Choose a future delivery window. The previous window may have closed.';
         if (!isset(payment_methods()[$old['payment']]))           $errors['payment'] = 'Choose a payment method.';
         foreach ($cart['items'] as $it) {
             if ($it['short']) {
@@ -47,6 +54,7 @@ function order_checkout() {
             list($orderNo, $problem) = order_create($userId, $ship, $cart['items'], $cart['subtotal'], $cart['delivery'], $cart['total']);
             if ($orderNo) {
                 cart_clear();
+                unset($_SESSION['checkout_draft']);
                 notice('Order ' . $orderNo . ' placed. Thank you!');
                 redirect('/order/view/' . $orderNo);
             }

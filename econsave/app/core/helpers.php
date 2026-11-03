@@ -47,12 +47,22 @@ function current_path() {
 // After a form: go back to the page it came from (only paths inside this site are allowed).
 function back_to($fallback = '/') {
     $back = $_POST['back'] ?? '';
-    $safe = is_string($back) && $back !== '' && $back[0] === '/'
-        && (strlen($back) === 1 || ($back[1] !== '/' && $back[1] !== '\\'))
-        && !preg_match('/[\r\n]/', $back);
-    redirect($safe ? $back : $fallback);
+    redirect(safe_return_path($back, $fallback));
 }
 
+function safe_return_path($path, $fallback = '/') {
+    if (!is_string($path) || $path === '' || $path[0] !== '/'
+        || preg_match('/[\x00-\x20\\\\]/', rawurldecode($path))
+        || strpos(rawurldecode($path), '//') === 0
+        || preg_match('~^/auth/(login|register|logout|forgot|reset)(?:[/?#]|$)~', $path)) return $fallback;
+    return $path;
+}
+
+function auth_destination($consume = false) {
+    $destination = safe_return_path($_SESSION['auth_next'] ?? '', '');
+    if ($consume) unset($_SESSION['auth_next']);
+    return $destination;
+}
 // Pages that only accept a submitted form.
 function post_only() {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -70,7 +80,7 @@ function csrf_token() {
 
 function csrf_verify() {
     $sent = $_POST['csrf'] ?? '';
-    if (!hash_equals($_SESSION['csrf'] ?? '', $sent)) {
+    if (!is_string($sent) || !hash_equals($_SESSION['csrf'] ?? '', $sent)) {
         http_response_code(403);
         exit('Invalid request. Go back, refresh the page and try again.');
     }
@@ -93,8 +103,8 @@ function slugify($text) {
 
 // The picture of a product: the uploaded photo if there is one, otherwise its emoji.
 function product_visual($p) {
-    if (!empty($p['image'])) {
-        return '<img src="' . BASE_URL . '/uploads/products/' . e($p['image']) . '" alt="">';
+    if (!empty($p['image']) && is_file(dirname(APP_PATH) . '/public/uploads/products/' . basename($p['image']))) {
+        return '<img src="' . BASE_URL . '/uploads/products/' . e(basename($p['image'])) . '" alt="' . e($p['name'] ?? '') . '" width="640" height="480" loading="lazy" decoding="async">';
     }
     return e(!empty($p['icon']) ? $p['icon'] : '🛒');
 }
@@ -139,8 +149,18 @@ function account_status_class($status) {
     return $classes[$status] ?? 'draft';
 }
 
-function delivery_slots() {
-    return ['Today, 4pm to 6pm', 'Today, 6pm to 8pm', 'Tomorrow, 9am to 11am', 'Tomorrow, 2pm to 4pm'];
+function delivery_slots($now = null) {
+    $now = $now ?? new DateTimeImmutable('now', new DateTimeZone('Asia/Kuala_Lumpur'));
+    $slots = [];
+    foreach ([0, 1, 2] as $offset) {
+        $day = $now->modify('+' . $offset . ' days');
+        foreach ([[9, 11], [14, 16], [16, 18], [18, 20]] as $window) {
+            $start = $day->setTime($window[0], 0);
+            if ($start <= $now->modify('+60 minutes')) continue;
+            $slots[] = $start->format('D, j M Y, H:i') . '-' . sprintf('%02d:00', $window[1]);
+        }
+    }
+    return $slots;
 }
 
 function payment_methods() {
@@ -193,6 +213,7 @@ function panel_links($panel) {
             ['Users',            '/admin/users',      'users'],
             ['Vendors',          '/admin/vendors',    'vendors'],
             ['Categories',       '/admin/categories', 'categories'],
+            ['Support inbox',    '/support/inbox',    'support'],
             ['Sell a product',   '/sell',             'sell'],
         ],
     ];
@@ -225,6 +246,7 @@ function menu_links($role) {
 // ---------------------------------------------------------------
 function require_login() {
     if (empty($_SESSION['user'])) {
+        $_SESSION['auth_next'] = safe_return_path(current_path());
         if (empty($_SESSION['flash'])) $_SESSION['flash'] = 'Log in to continue.';
         redirect('/auth/login');
     }
@@ -270,6 +292,14 @@ function session_refresh() {
         $_SESSION['flash'] = 'Your account has been suspended.' . (!empty($row['suspend_reason']) ? ' Reason: ' . $row['suspend_reason'] : '');
         return;
     }
+    $fingerprint = hash('sha256', $row['password_hash']);
+    if (!is_string($_SESSION['user']['password_fingerprint'] ?? null)
+        || !hash_equals($_SESSION['user']['password_fingerprint'], $fingerprint)) {
+        unset($_SESSION['user']);
+        $_SESSION['flash'] = 'Please log in again to continue securely.';
+        return;
+    }
+    $_SESSION['user']['password_fingerprint'] = $fingerprint;
     $_SESSION['user']['role']  = $row['role'];
     $_SESSION['user']['name']  = $row['full_name'];
     $_SESSION['user']['email'] = $row['email'];

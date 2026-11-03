@@ -21,18 +21,23 @@ function sell_done_path($role) {
 }
 
 function sell_blank() {
-    return ['name' => '', 'category_id' => 0, 'price' => '', 'unit' => 'each', 'stock' => '', 'description' => '', 'vendor_id' => ''];
+    return ['name' => '', 'category_id' => 0, 'price' => '', 'unit' => 'each', 'stock' => '', 'description' => '', 'vendor_id' => '', 'brand' => '', 'ingredients' => '', 'storage' => '', 'origin' => ''];
 }
 
 function sell_from_product($p) {
     return ['name' => $p['name'], 'category_id' => (int)$p['category_id'], 'price' => $p['price'], 'unit' => $p['unit'],
             'stock' => (string)$p['stock'], 'description' => $p['description'],
-            'vendor_id' => ($p['vendor_id'] === null) ? '' : (string)$p['vendor_id']];
+            'vendor_id' => ($p['vendor_id'] === null) ? '' : (string)$p['vendor_id'],
+            'brand' => $p['brand'] ?? '', 'ingredients' => $p['ingredients'] ?? '', 'storage' => $p['storage'] ?? '', 'origin' => $p['origin'] ?? ''];
 }
 
 // True when a vendor's change to a live product needs staff to look at it again (not just the stock).
 function sell_needs_review($existing, $old, $newImage) {
     return $newImage !== null
+        || $old['brand'] !== ($existing['brand'] ?? '')
+        || $old['ingredients'] !== ($existing['ingredients'] ?? '')
+        || $old['storage'] !== ($existing['storage'] ?? '')
+        || $old['origin'] !== ($existing['origin'] ?? '')
         || $old['name'] !== $existing['name']
         || $old['description'] !== $existing['description']
         || $old['unit'] !== $existing['unit']
@@ -54,6 +59,7 @@ function sell_collect($me, $existing) {
         'name' => post_str('name'), 'category_id' => (int)post_str('category_id'), 'price' => post_str('price'),
         'unit' => post_str('unit'), 'stock' => post_str('stock'), 'description' => post_str('description'),
         'vendor_id' => post_str('vendor_id'),
+        'brand' => post_str('brand'), 'ingredients' => post_str('ingredients'), 'storage' => post_str('storage'), 'origin' => post_str('origin'),
     ];
     $category = category_find($old['category_id']);
     if ($category === false) db_fail();
@@ -67,6 +73,9 @@ function sell_collect($me, $existing) {
     if (!in_array($old['unit'], sell_units(), true)) $errors['unit'] = 'Choose how it is sold.';
     if (!ctype_digit($old['stock']) || (int)$old['stock'] > 99999) $errors['stock'] = 'Enter the stock as a whole number (0 to 99,999).';
     if (strlen($old['description']) > 1000) $errors['description'] = 'Keep the description under 1,000 characters.';
+    foreach (['brand' => 80, 'origin' => 100, 'ingredients' => 1000, 'storage' => 500] as $key => $limit) {
+        if (strlen($old[$key]) > $limit) $errors[$key] = 'Keep this information under ' . $limit . ' characters.';
+    }
 
     // Who sells it: a vendor always sells as themselves. Staff and admins pick a vendor or Econsave itself.
     $vendorId = null;
@@ -106,6 +115,7 @@ function sell_collect($me, $existing) {
         'description' => $old['description'], 'price' => round((float)$old['price'], 2), 'unit' => $old['unit'],
         'stock' => (int)$old['stock'], 'icon' => $category ? $category['icon'] : '🛒', 'image' => $image,
         'status' => $status, 'review_note' => null,
+        'brand' => $old['brand'], 'ingredients' => $old['ingredients'], 'storage' => $old['storage'], 'origin' => $old['origin'],
     ];
     return [$data, $errors, $old];
 }

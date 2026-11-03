@@ -9,6 +9,11 @@ function route() {
         'auth/login'            => ['auth',     'auth_login'],
         'auth/register'         => ['auth',     'auth_register'],
         'auth/logout'           => ['auth',     'auth_logout'],
+        'auth/forgot'           => ['recovery', 'recovery_forgot'],
+        'auth/reset'            => ['recovery', 'recovery_reset'],
+        'support/index'         => ['support',  'support_index'],
+        'support/inbox'         => ['support',  'support_inbox'],
+        'support/resolve'       => ['support',  'support_resolve'],
 
         'shop/index'            => ['shop',     'shop_index'],          // everything, with filters
         'category/index'        => ['category', 'category_index'],
@@ -38,6 +43,7 @@ function route() {
         'vendor/index'          => ['vendor',   'vendor_index'],
         'vendor/products'       => ['vendor',   'vendor_products'],
         'vendor/orders'         => ['vendor',   'vendor_orders'],
+        'vendor/order'          => ['vendor',   'vendor_order'],
 
         'staff/index'           => ['staff',    'staff_index'],
         'staff/orders'          => ['staff',    'staff_orders'],

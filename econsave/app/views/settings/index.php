@@ -28,8 +28,8 @@
 
         <div class="box">
             <h2>Account</h2>
-            <p>Change your name, phone number or password on your account page.</p>
-            <a class="btn" href="<?= BASE_URL ?>/account">Open my account</a>
+            <p><?= !empty($_SESSION['user']) ? 'Change your name, phone number or password on your account page.' : 'Your display preferences work without an account. Log in to manage your profile and orders.' ?></p>
+            <a class="btn" href="<?= BASE_URL ?>/account"><?= !empty($_SESSION['user']) ? 'Open my account' : 'Log in to my account' ?></a>
         </div>
     </div>
 </section>

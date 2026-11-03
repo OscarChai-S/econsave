@@ -14,7 +14,7 @@
                 <!-- LOG IN -->
                 <div class="panel <?= !$isReg ? 'is-active' : '' ?>" id="panel-login">
                     <h1>Log in</h1>
-                    <p class="sub">Welcome back. Log in to see your cart and orders.</p>
+                    <p class="sub"><?= auth_destination() === '/order/checkout' ? 'Log in to continue checkout. Your basket is saved.' : 'Welcome back. Log in to checkout, manage your account and see your orders.' ?></p>
 
                     <?php if (!empty($flash)): ?>
                         <div class="alert alert-ok" role="status"><?= e($flash) ?></div>
@@ -28,20 +28,21 @@
 
                         <div class="field">
                             <label for="login_email">Email</label>
-                            <input type="email" id="login_email" name="email" autocomplete="email"
+                            <input type="email" id="login_email" name="email" autocomplete="email" aria-describedby="login_email-error"
                                    value="<?= e($loginOld['email']) ?>"
                                    <?= isset($loginErrors['email']) ? 'aria-invalid="true"' : '' ?>>
-                            <p class="field-error" data-for="email"><?= e($loginErrors['email'] ?? '') ?></p>
+                            <p class="field-error" data-for="email" id="login_email-error"><?= e($loginErrors['email'] ?? '') ?></p>
                         </div>
 
                         <div class="field">
                             <label for="login_password">Password</label>
-                            <input type="password" id="login_password" name="password" autocomplete="current-password"
+                            <input type="password" id="login_password" name="password" autocomplete="current-password" aria-describedby="login_password-error"
                                    <?= isset($loginErrors['password']) ? 'aria-invalid="true"' : '' ?>>
-                            <p class="field-error" data-for="password"><?= e($loginErrors['password'] ?? '') ?></p>
+                            <p class="field-error" data-for="password" id="login_password-error"><?= e($loginErrors['password'] ?? '') ?></p>
                         </div>
 
                         <button class="btn" type="submit">Log in</button>
+                        <p><a href="<?= BASE_URL ?>/auth/forgot">Forgot your password?</a> · <a href="<?= BASE_URL ?>/support">Get help</a></p>
                     </form>
                 </div>
 
@@ -122,19 +123,19 @@
 
                             <div class="field">
                                 <label for="reg_password">Password</label>
-                                <input type="password" id="reg_password" name="password" autocomplete="new-password"
+                                <input type="password" id="reg_password" name="password" autocomplete="new-password" maxlength="72"
                                        <?= isset($regErrors['password']) ? 'aria-invalid="true"' : '' ?>>
                                 <p class="field-error" data-for="password"><?= e($regErrors['password'] ?? '') ?></p>
                             </div>
 
                             <div class="field">
                                 <label for="reg_confirm_password">Confirm password</label>
-                                <input type="password" id="reg_confirm_password" name="confirm_password" autocomplete="new-password"
+                                <input type="password" id="reg_confirm_password" name="confirm_password" autocomplete="new-password" maxlength="72"
                                        <?= isset($regErrors['confirm_password']) ? 'aria-invalid="true"' : '' ?>>
                                 <p class="field-error" data-for="confirm_password"><?= e($regErrors['confirm_password'] ?? '') ?></p>
                             </div>
 
-                            <p class="hint full">Password: at least 8 characters, with upper-case, lower-case and a number.</p>
+                            <p class="hint full">Password: 8 to 72 characters, with upper-case, lower-case and a number.</p>
                         </div>
 
                         <button class="btn" type="submit">Create account</button>

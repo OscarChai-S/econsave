@@ -17,7 +17,8 @@ function auth_page($tab, $data = []) {
 }
 
 function auth_login() {
-    if (!empty($_SESSION['user'])) redirect(role_home($_SESSION['user']['role']));
+    if (get_str('next') !== '') $_SESSION['auth_next'] = safe_return_path(get_str('next'), '');
+    if (!empty($_SESSION['user'])) redirect(auth_destination(true) ?: role_home($_SESSION['user']['role']));
 
     $flash = $_SESSION['flash'] ?? null;
     unset($_SESSION['flash']);
@@ -54,8 +55,9 @@ function auth_login() {
                         'name'  => $user['full_name'],
                         'email' => $user['email'],
                         'role'  => $user['role'],
+                        'password_fingerprint' => hash('sha256', $user['password_hash']),
                     ];
-                    redirect(role_home($user['role']));   // each role lands on its own page
+                    redirect(auth_destination(true) ?: role_home($user['role']));
                 }
             } else {
                 $errors['form'] = 'Incorrect email or password.';
@@ -67,6 +69,7 @@ function auth_login() {
 }
 
 function auth_register() {
+    if (get_str('next') !== '') $_SESSION['auth_next'] = safe_return_path(get_str('next'), '');
     if (!empty($_SESSION['user'])) redirect(role_home($_SESSION['user']['role']));
 
     $errors = [];

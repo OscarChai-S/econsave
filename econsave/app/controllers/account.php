@@ -35,7 +35,9 @@ function account_index() {
             }
             if ($confirm !== $new) $passwordErrors['confirm_password'] = 'Passwords do not match.';
             if (!$passwordErrors) {
-                if (!user_set_password($me['id'], password_hash($new, PASSWORD_DEFAULT))) db_fail();
+                $newHash = password_hash($new, PASSWORD_DEFAULT);
+                if (!user_set_password($me['id'], $newHash)) db_fail();
+                $_SESSION['user']['password_fingerprint'] = hash('sha256', $newHash);
                 notice('Password changed.');
                 redirect('/account');
             }

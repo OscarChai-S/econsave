@@ -46,3 +46,14 @@ function vendor_orders() {
     if ($orders === false) db_fail();
     render('vendor/orders', ['title' => 'Store orders', 'orders' => $orders]);
 }
+
+function vendor_order($number = '') {
+    require_role(['vendor', 'admin']);
+    $types = 's';
+    $params = [$number];
+    $scope = scope_sql(vendor_scope(), $types, $params);
+    $items = db_query('SELECT oi.name, oi.price, oi.qty, o.order_no, o.status, o.created_at FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE o.order_no = ? AND ' . $scope . ' ORDER BY oi.id', $types, $params);
+    if ($items === false) db_fail();
+    if (!$items) { home_not_found(); return; }
+    render('vendor/order', ['title' => 'Order ' . $number, 'items' => $items, 'order' => $items[0]]);
+}

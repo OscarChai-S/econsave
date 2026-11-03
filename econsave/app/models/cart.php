@@ -13,6 +13,7 @@ function cart_add($id, $qty) {
     $cart = cart_raw();
     $cart[(int)$id] = min(99, ($cart[(int)$id] ?? 0) + $qty);
     $_SESSION['cart'] = $cart;
+    $_SESSION['cart_draft_revision'] = bin2hex(random_bytes(8));
 }
 
 function cart_set($id, $qty) {
@@ -23,6 +24,7 @@ function cart_set($id, $qty) {
         $cart[(int)$id] = min(99, $qty);
     }
     $_SESSION['cart'] = $cart;
+    $_SESSION['cart_draft_revision'] = bin2hex(random_bytes(8));
 }
 
 function cart_remove($id) {
@@ -31,6 +33,7 @@ function cart_remove($id) {
 
 function cart_clear() {
     $_SESSION['cart'] = [];
+    $_SESSION['cart_draft_revision'] = bin2hex(random_bytes(8));
 }
 
 function cart_delivery_fee($subtotal) {
