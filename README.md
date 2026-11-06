@@ -1,10 +1,17 @@
+
+
+## Last Commited, 6 Nov 2026, 11:54 AM
+
 # Requirements
+
 - Download **XAMPP**
 
 # Environment
+
 Move **econsave** folder to `C:\xampp\htdocs\econsave`
 
 # How to use
+
 1. Open XAMPP Control Panel
 2. Start **Apache** & **MySQL**
 3. Open `http://localhost/phpmyadmin`
@@ -13,11 +20,11 @@ Move **econsave** folder to `C:\xampp\htdocs\econsave`
 
 # Database files
 
-| Folder | Purpose |
-| --- | --- |
-| `econsave/database/setup/` | Complete database setup for a fresh installation |
-| `econsave/database/seeds/` | Optional demo accounts and test data |
-| `econsave/database/migrations/` | Numbered updates for existing databases |
+| Folder                            | Purpose                                          |
+| --------------------------------- | ------------------------------------------------ |
+| `econsave/database/setup/`      | Complete database setup for a fresh installation |
+| `econsave/database/seeds/`      | Optional demo accounts and test data             |
+| `econsave/database/migrations/` | Numbered updates for existing databases          |
 
 If you already have a database, use only the migrations it needs. The current setup file already includes migrations `001` through `007`; do not import them after a fresh setup.
 

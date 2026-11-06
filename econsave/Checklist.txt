@@ -1,0 +1,40 @@
+Checklist
+Security
+. Roles: Admin + Member ✅
+. Login + Logout	✅
+. Password Hashing	✅
+. Password Reset	✅
+
+User Profile
+· Profile Update	✅
+. Password Update	✅
+. Profile Photo Upload	✅
+
+Member Maintenance
+. Member Listing + Detail (Admin)	✅
+. Basic Searching (Admin)		✅
+. Member Registration			✅
+. Profile Photo Upload			//✅
+
+Product Maintenance (Admin)
+. Product Listing + Detail		✅
+. Basic Searching			✅
+. Product CRUD				✅
+. Product Photo Upload			✅
+
+Shopping Cart (Member)
+. Product Listing + Detail		✅
+. Basic Searching			✅
+. Shopping Cart				✅
+. Checkout + Create Order		✅
+[NOTE] Payment is excluded from basic.
+
+Order Maintenance
+. Order History + Detail (Member)	✅
+· Order Listing + Detail (Admin)	✅
+
+added favicon.ico logo.png at public\assets\images
+//Search bar in admin panel would affect nav search bar labeled with Search products
+//Delivery time are limited to three slot, if none chosen, cannot checkout
+
+
