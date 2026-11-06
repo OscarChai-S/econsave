@@ -15,3 +15,6 @@ define('DB_PASS', getenv('ECONSAVE_DB_PASS') !== false ? getenv('ECONSAVE_DB_PAS
 define('PASSWORD_RESET_MAIL_ENABLED', getenv('ECONSAVE_RESET_MAIL_ENABLED') === '1');
 define('PASSWORD_RESET_ORIGIN', rtrim(getenv('ECONSAVE_PUBLIC_URL') ?: 'http://localhost/econsave', '/'));
 define('PASSWORD_RESET_FROM', getenv('ECONSAVE_MAIL_FROM') ?: '');
+define('ADMIN_NOTIFICATION_EMAIL', getenv('ECONSAVE_ADMIN_NOTIFICATION_EMAIL') ?: '');
+define('OWNER_ADMIN_ID', (int)(getenv('ECONSAVE_OWNER_ADMIN_ID') ?: 0));
+define('OWNER_RECOVERY_EMAIL', getenv('ECONSAVE_OWNER_RECOVERY_EMAIL') ?: '');

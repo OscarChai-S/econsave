@@ -28,7 +28,11 @@
                                 <td><span class="pill pill-<?= e($p['status']) ?>"><?= e(product_status_label($p['status'])) ?></span></td>
                                 <td>
                                     <div class="actions">
-                                        <a class="btn-outline" href="<?= BASE_URL ?>/sell/edit/<?= (int)$p['id'] ?>">Edit</a>
+                                        <?php if ($p['vendor_id'] === null): ?>
+                                            <a class="btn-outline" href="<?= BASE_URL ?>/sell/edit/<?= (int)$p['id'] ?>">Edit</a>
+                                        <?php else: ?>
+                                            <span class="hint">Edited by vendor</span>
+                                        <?php endif; ?>
                                         <?php if ($p['status'] !== 'archived'): ?>
                                             <form method="post" action="<?= BASE_URL ?>/sell/archive" class="inline" onsubmit="return confirm('Remove this product from the shop?');">
                                                 <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="id" value="<?= (int)$p['id'] ?>">

@@ -6,7 +6,7 @@ function order_index() {
 // URL: /order/checkout   (shows the page, and places the order when it is submitted)
 // The order is delivered to the person's saved delivery address.
 function order_checkout() {
-    require_login();
+    require_role(['customer']);
     $cart = cart_details();
     if ($cart === false) db_fail();
     if (!$cart['items']) {
@@ -62,7 +62,7 @@ function order_checkout() {
                      'slot' => $old['slot'], 'payment' => $old['payment']];
             list($orderNo, $problem) = order_create($userId, $ship, $cart['items'], $cart['subtotal'], $cart['delivery'], $cart['total']);
             if ($orderNo) {
-                cart_clear();
+                unset($_SESSION['cart'], $_SESSION['cart_draft_revision']);
                 unset($_SESSION['checkout_draft']);
                 notice('Order ' . $orderNo . ' placed. Thank you!');
                 redirect('/order/view/' . $orderNo);
@@ -76,7 +76,7 @@ function order_checkout() {
 }
 
 function order_history() {
-    require_login();
+    require_role(['customer']);
     $orders = orders_for_user($_SESSION['user']['id']);
     if ($orders === false) db_fail();
     render('order/history', ['title' => 'My orders', 'orders' => $orders]);

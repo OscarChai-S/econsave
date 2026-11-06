@@ -54,13 +54,15 @@ function safe_return_path($path, $fallback = '/') {
     if (!is_string($path) || $path === '' || $path[0] !== '/'
         || preg_match('/[\x00-\x20\\\\]/', rawurldecode($path))
         || strpos(rawurldecode($path), '//') === 0
-        || preg_match('~^/auth/(login|register|logout|forgot|reset)(?:[/?#]|$)~', $path)) return $fallback;
+        || preg_match('~^/auth/(login|register|logout|forgot|reset|change_password|owner_recovery|account_help)(?:[/?#]|$)~', $path)) return $fallback;
     return $path;
 }
 
 function auth_destination($consume = false) {
     $destination = safe_return_path($_SESSION['auth_next'] ?? '', '');
     if ($consume) unset($_SESSION['auth_next']);
+    if (!empty($_SESSION['user']) && !can_buy($_SESSION['user']['role'])
+        && preg_match('~^/(?:cart(?:[/?#]|$)|order/(?:checkout|history)(?:[/?#]|$))~', $destination)) return '';
     return $destination;
 }
 // Pages that only accept a submitted form.
@@ -107,6 +109,10 @@ function product_visual($p) {
         return '<img src="' . BASE_URL . '/uploads/products/' . e(basename($p['image'])) . '" alt="' . e($p['name'] ?? '') . '" width="640" height="480" loading="lazy" decoding="async">';
     }
     return e(!empty($p['icon']) ? $p['icon'] : '🛒');
+}
+
+function heart_icon() {
+    return '<svg class="heart-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z"/></svg>';
 }
 
 // Saves an uploaded product photo. Returns [file name or null, error message or null].
@@ -192,6 +198,57 @@ function can_sell($role) {
     return in_array($role, ['vendor', 'admin'], true);
 }
 
+function can_buy($role) {
+    return $role === 'customer';
+}
+
+function require_shopping_access() {
+    if (empty($_SESSION['user']) || can_buy($_SESSION['user']['role'])) return;
+    if (strpos($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') !== false) {
+        http_response_code(403);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo json_encode(['ok' => false, 'message' => 'Only customer accounts can shop. Use your role dashboard to continue.']);
+        exit;
+    }
+    home_forbidden(['customer']);
+    exit;
+}
+
+function page_back_link($view, $role) {
+    $links = [
+        'shop/index' => ['Home', '/'],
+        'category/view' => ['shop', '/shop'],
+        'product/detail' => ['shop', '/shop'],
+        'cart/index' => ['shop', '/shop'],
+        'favorites/index' => ['shop', '/shop'],
+        'order/checkout' => ['cart', '/cart'],
+        'order/view' => ['my orders', '/order/history'],
+        'admin/user' => ['users', '/admin/users'],
+        'vendor/order' => ['store orders', '/vendor/orders'],
+        'sell/index' => [$role === 'vendor' ? 'my products' : 'products', $role === 'vendor' ? '/vendor/products' : '/admin/products'],
+        'sell/edit' => [$role === 'vendor' ? 'my products' : 'products', $role === 'vendor' ? '/vendor/products' : '/admin/products'],
+    ];
+    if ($view === 'order/view' && in_array($role, ['staff', 'admin'], true)) {
+        return ['orders', $role === 'staff' ? '/staff/orders' : '/admin/orders'];
+    }
+    if (isset($links[$view])) return $links[$view];
+    if ($view === 'home/index' || $view === $role . '/dashboard') return null;
+    return [$role === 'customer' ? 'Home' : strtolower(panel_name($role)), role_home($role)];
+}
+
+function email_validation_error($email) {
+    if ($email === '') return 'Enter your email address, for example name@example.com.';
+    if (strlen($email) > 120) return 'Use an email address with no more than 120 characters.';
+    if (preg_match('/\s/u', $email)) return 'Remove spaces from your email address, for example name@example.com.';
+    if (substr_count($email, '@') !== 1) return 'Include one @ between your name and domain, for example name@example.com.';
+    list($name, $domain) = explode('@', $email, 2);
+    if ($name === '') return 'Enter the name before @, for example name@example.com.';
+    if ($domain === '' || strpos($domain, '.') === false) return 'Include a complete domain after @, for example example.com.';
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) return 'Check the email spelling and punctuation. Use a format like name@example.com.';
+    return null;
+}
+
 function panel_name($panel) {
     $names = ['vendor' => 'Vendor centre', 'staff' => 'Staff desk', 'admin' => 'Admin console'];
     return $names[$panel] ?? '';
@@ -218,6 +275,8 @@ function panel_links($panel) {
             ['Orders',           '/admin/orders',     'orders'],
             ['Users',            '/admin/users',      'users'],
             ['Vendors',          '/admin/vendors',    'vendors'],
+            ['Vendor applications', '/admin/vendor_applications', 'applications'],
+            ['Account access requests', '/admin/recovery_requests', 'recovery'],
             ['Categories',       '/admin/categories', 'categories'],
             ['Support inbox',    '/support/inbox',    'support'],
             ['Sell a product',   '/sell',             'sell'],
@@ -242,7 +301,8 @@ function menu_links($role) {
         $out[] = ['Sell a product', '/sell'];
     }
     $out[] = ['My account', '/account'];
-    $out[] = ['My orders', '/order/history'];
+    if ($role === 'customer') $out[] = ['Apply to sell', '/vendor/apply'];
+    if (can_buy($role)) $out[] = ['My orders', '/order/history'];
     $out[] = ['Settings', '/settings'];
     return $out;
 }
@@ -291,9 +351,10 @@ function err_attr($errors, $key) {
 function session_refresh() {
     if (empty($_SESSION['user'])) return;
     $row = user_find($_SESSION['user']['id']);
-    if ($row === false) return;                       // database is down: the pages will show that
+    if ($row === false) db_fail();
     if (!$row || $row['status'] === 'suspended') {
         unset($_SESSION['user']);
+        account_restore_guest_shopping();
         $_SESSION['flash'] = 'Your account has been suspended.' . (!empty($row['suspend_reason']) ? ' Reason: ' . $row['suspend_reason'] : '');
         return;
     }
@@ -301,6 +362,7 @@ function session_refresh() {
     if (!is_string($_SESSION['user']['password_fingerprint'] ?? null)
         || !hash_equals($_SESSION['user']['password_fingerprint'], $fingerprint)) {
         unset($_SESSION['user']);
+        account_restore_guest_shopping();
         $_SESSION['flash'] = 'Please log in again to continue securely.';
         return;
     }
@@ -308,6 +370,9 @@ function session_refresh() {
     $_SESSION['user']['role']  = $row['role'];
     $_SESSION['user']['name']  = $row['full_name'];
     $_SESSION['user']['email'] = $row['email'];
+    $_SESSION['user']['username'] = $row['username'];
+    $_SESSION['user']['contact_email'] = $row['contact_email'];
+    $_SESSION['user']['must_change_password'] = (bool)$row['must_change_password'];
     $_SESSION['user']['profile_photo'] = $row['profile_photo'] ?? null;
 }
 

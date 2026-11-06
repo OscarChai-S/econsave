@@ -13,7 +13,7 @@
             <details><summary>Can I shop without an account?</summary><p>Yes. Browse and add items to your cart first. Log in when you are ready to checkout so your delivery address and order can be saved.</p></details>
             <details><summary>Can I change or cancel an order?</summary><p>You can cancel from My orders while the order is still waiting to be packed. Once packing starts, send an order help request.</p></details>
             <details><summary>Is a real payment taken?</summary><p>No. This project records your selected payment method with the order. It does not collect card details or take a real payment.</p></details>
-            <details><summary>I forgot my password</summary><p><a href="<?= BASE_URL ?>/auth/forgot">Open password recovery</a>. If email recovery is unavailable, send an account help request. Never send your password.</p></details>
+            <details><summary>I forgot my password</summary><p><a href="<?= BASE_URL ?>/auth/forgot">Customer email recovery</a> or <a href="<?= BASE_URL ?>/auth/account_help">username account access help</a>. Administrators verify identity before helping. Never send your password.</p></details>
         </div>
         <form class="form-card" method="post" action="<?= BASE_URL ?>/support" id="request">
             <input type="hidden" name="csrf" value="<?= $csrf ?>">

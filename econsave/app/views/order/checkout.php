@@ -57,7 +57,7 @@
                 <p class="hint">No real payment is taken in this project. The method is only saved with your order.</p>
             </div>
 
-            <aside class="summary">
+            <aside class="summary summary-static checkout-summary">
                 <h2>Your order</h2>
                 <?php foreach ($cart['items'] as $it): ?>
                     <div class="sum-row"><span><?= e($it['name']) ?> × <?= (int)$it['qty'] ?></span><span><?= money($it['line']) ?></span></div>

@@ -8,9 +8,11 @@ function shop_index() {
     if (!in_array($sort, ['new', 'low', 'high', 'name'], true)) $sort = 'new';
     $min = get_str('min');
     $max = get_str('max');
-    if (!is_numeric($min) || $min < 0) $min = '';
-    if (!is_numeric($max) || $max < 0) $max = '';
-    if ($min !== '' && $max !== '' && (float)$max < (float)$min) $max = $min;
+    $min = is_numeric($min) && is_finite((float)$min) && $min >= 0 ? number_format((float)$min, 2, '.', '') : '';
+    $max = is_numeric($max) && is_finite((float)$max) && $max >= 0 ? number_format((float)$max, 2, '.', '') : '';
+    $priceError = $min !== '' && $max !== '' && (float)$max < (float)$min
+        ? 'Max price cannot be lower than Min price.' : '';
+    if ($priceError !== '') http_response_code(422);
     $inStock = (get_str('instock') === '1');
     $page = max(1, (int)get_str('page'));
 
@@ -23,14 +25,14 @@ function shop_index() {
 
     $filters = ['q' => $q, 'category_id' => $category ? (int)$category['id'] : 0,
                 'min_price' => $min, 'max_price' => $max, 'in_stock' => $inStock];
-    $total = product_count($filters);
+    $total = $priceError !== '' ? 0 : product_count($filters);
     $categories = category_counts();
     if ($total === false || $categories === false) db_fail();
 
     $perPage = 12;
     $pages = max(1, (int)ceil($total / $perPage));
     $page  = min($page, $pages);
-    $products = product_list($filters + ['sort' => $sort, 'limit' => $perPage, 'offset' => ($page - 1) * $perPage]);
+    $products = $priceError !== '' ? [] : product_list($filters + ['sort' => $sort, 'limit' => $perPage, 'offset' => ($page - 1) * $perPage]);
     if ($products === false) db_fail();
 
     // The current filters as a query string, used by the page links
@@ -40,6 +42,6 @@ function shop_index() {
     render('shop/index', [
         'title' => $category ? $category['name'] : 'Shop', 'products' => $products, 'total' => $total,
         'categories' => $categories, 'category' => $category, 'slug' => $slug, 'q' => $q, 'min' => (string)$min,
-        'max' => (string)$max, 'inStock' => $inStock, 'sort' => $sort, 'page' => $page, 'pages' => $pages, 'query' => $query,
+        'max' => (string)$max, 'priceError' => $priceError, 'inStock' => $inStock, 'sort' => $sort, 'page' => $page, 'pages' => $pages, 'query' => $query,
     ]);
 }

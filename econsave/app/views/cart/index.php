@@ -1,7 +1,10 @@
 <section class="page-head">
-    <div class="wrap">
-        <h1>Your cart</h1>
-        <p class="lead" data-cart-description><?= $cart['items'] ? count($cart['items']) . ' item' . (count($cart['items']) === 1 ? '' : 's') . ' in your cart.' : 'Nothing here yet.' ?></p>
+    <div class="wrap cart-heading">
+        <div>
+            <h1>Your cart</h1>
+            <p class="lead" data-cart-description><?= $cart['items'] ? count($cart['items']) . ' item' . (count($cart['items']) === 1 ? '' : 's') . ' in your cart.' : 'Nothing here yet.' ?></p>
+        </div>
+        <a class="favorites-link cart-favorites-link" href="<?= BASE_URL ?>/favorites" aria-label="Favorites" title="Favorites"><?= heart_icon() ?></a>
     </div>
 </section>
 
@@ -26,11 +29,14 @@
                                     <div class="item-cell"><span class="thumb" aria-hidden="true"><?= product_visual($it) ?></span>
                                         <span><a href="<?= BASE_URL ?>/product/detail/<?= (int)$it['id'] ?>"><?= e($it['name']) ?></a>
                                         <?php if ($it['short']): ?><br><small class="few">Only <?= (int)$it['stock'] ?> in stock</small><?php endif; ?></span>
+                                        <?php $favoriteProduct = $it; $favoriteFormId = 'favorite-cart-' . (int)$it['id']; require APP_PATH . '/views/partials/favorite_button.php'; unset($favoriteFormId); ?>
                                     </div>
                                 </td>
                                 <td data-unit-price><?= money($it['price']) ?></td>
-                                <td><input class="qty-input" type="number" name="qty[<?= (int)$it['id'] ?>]" value="<?= (int)$it['qty'] ?>" min="1" max="<?= max(1, min(99, (int)$it['stock'])) ?>" required data-price="<?= e($it['price']) ?>"
-                                           aria-label="Quantity for <?= e($it['name']) ?>"></td>
+                                <td><input class="qty-input" type="number" name="qty[<?= (int)$it['id'] ?>]" value="<?= (int)$it['qty'] ?>" min="1" step="1" inputmode="numeric" max="<?= max(1, min(99, (int)$it['stock'])) ?>" required data-quantity data-price="<?= e($it['price']) ?>"
+                                           aria-label="Quantity for <?= e($it['name']) ?>" aria-describedby="qty-error-<?= (int)$it['id'] ?>">
+                                    <p class="field-error quantity-error" id="qty-error-<?= (int)$it['id'] ?>" aria-live="polite"></p>
+                                </td>
                                 <td data-line-total><?= money($it['line']) ?></td>
                                 <td><button type="submit" name="remove" value="<?= (int)$it['id'] ?>" class="link-btn danger" formnovalidate aria-label="Remove <?= e($it['name']) ?>">Remove</button></td>
                             </tr>
@@ -55,6 +61,15 @@
                 <button class="btn" type="submit" form="cart-form" name="intent" value="checkout">Go to checkout</button>
             </aside>
         </div>
+        <?php foreach ($cart['items'] as $it): ?>
+            <form id="favorite-cart-<?= (int)$it['id'] ?>" method="post" action="<?= BASE_URL ?>/favorites/update"
+                  data-favorite-form data-favorite-id="<?= (int)$it['id'] ?>">
+                <input type="hidden" name="csrf" value="<?= $csrf ?>">
+                <input type="hidden" name="back" value="/cart">
+                <input type="hidden" name="id" value="<?= (int)$it['id'] ?>">
+                <input type="hidden" name="favorite" value="<?= favorites_has($it['id']) ? '0' : '1' ?>">
+            </form>
+        <?php endforeach; ?>
     <?php endif; ?>
     </div>
 </section>

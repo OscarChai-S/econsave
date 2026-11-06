@@ -35,11 +35,15 @@ function order_create($userId, $ship, $items, $subtotal, $delivery, $total) {
     }
 
     $orderNo = 'ES-' . (1000 + $orderId);
-    if (!db_query('UPDATE orders SET order_no = ? WHERE id = ?', 'si', [$orderNo, $orderId])) {
+    if (!db_query('UPDATE orders SET order_no = ? WHERE id = ?', 'si', [$orderNo, $orderId])
+        || !db_query('DELETE FROM cart_items WHERE user_id = ?', 'i', [(int)$userId])) {
         db_rollback();
         return [null, db_error_message()];
     }
-    db_commit();
+    if (!db_commit()) {
+        db_rollback();
+        return [null, db_error_message()];
+    }
     return [$orderNo, null];
 }
 

@@ -1,12 +1,13 @@
 <?php
 
 function support_index() {
-    $old = ['email' => $_SESSION['user']['email'] ?? '', 'topic' => 'order', 'message' => ''];
+    $old = ['email' => $_SESSION['user']['email'] ?? $_SESSION['user']['contact_email'] ?? '', 'topic' => 'order', 'message' => ''];
     $errors = [];
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verify();
         foreach ($old as $key => $value) $old[$key] = post_str($key);
-        if (strlen($old['email']) > 120 || !filter_var($old['email'], FILTER_VALIDATE_EMAIL)) $errors['email'] = 'Enter an email address the team can use to contact you.';
+        $emailError = email_validation_error($old['email']);
+        if ($emailError) $errors['email'] = $emailError;
         if (!in_array($old['topic'], ['order', 'delivery', 'account', 'product'], true)) $errors['topic'] = 'Choose what you need help with.';
         if (strlen($old['message']) < 20 || strlen($old['message']) > 2000) $errors['message'] = 'Describe the problem in 20 to 2,000 characters.';
         if (!$errors) {
@@ -17,6 +18,7 @@ function support_index() {
             } elseif ((int)$recent[0]['n'] >= 5) {
                 $errors['form'] = 'You have sent several requests. Please wait an hour before sending another.';
             } elseif (db_query('INSERT INTO support_messages (user_id, email, topic, message, requester_hash) VALUES (?, ?, ?, ?, ?)', 'issss', [$_SESSION['user']['id'] ?? null, $old['email'], $old['topic'], $old['message'], $requesterHash])) {
+                account_notify_admin('Econsave support request', '/support/inbox');
                 notice('Help request #' . db_insert_id() . ' saved. The store team can review it in their support inbox.');
                 redirect('/support');
             } else {

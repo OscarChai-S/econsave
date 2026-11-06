@@ -27,11 +27,11 @@
                         <input type="hidden" name="csrf" value="<?= $csrf ?>">
 
                         <div class="field">
-                            <label for="login_email">Email</label>
-                            <input type="email" id="login_email" name="email" autocomplete="email" aria-describedby="login_email-error"
-                                   value="<?= e($loginOld['email']) ?>"
-                                   <?= isset($loginErrors['email']) ? 'aria-invalid="true"' : '' ?>>
-                            <p class="field-error" data-for="email" id="login_email-error"><?= e($loginErrors['email'] ?? '') ?></p>
+                            <label for="login_identifier">Username or customer email</label>
+                            <input type="text" id="login_identifier" name="identifier" autocomplete="username" maxlength="120" autocapitalize="none" spellcheck="false" aria-describedby="login-identifier-hint login_identifier-error"
+                                   value="<?= e($loginOld['identifier']) ?>" <?= err_attr($loginErrors, 'identifier') ?>>
+                            <p class="field-error" data-for="identifier" id="login_identifier-error"><?= e($loginErrors['identifier'] ?? '') ?></p>
+                            <p class="hint" id="login-identifier-hint">Customers can use their username or email. Vendors, staff and administrators must use their username.</p>
                         </div>
 
                         <div class="field">
@@ -48,8 +48,8 @@
 
                 <!-- CREATE ACCOUNT -->
                 <div class="panel <?= $isReg ? 'is-active' : '' ?>" id="panel-register">
-                    <h1>Create account</h1>
-                    <p class="sub">Shop groceries, or sell your own products on Econsave.</p>
+                    <h1>Create customer account</h1>
+                    <p class="sub">Shop groceries and save your orders. To sell, create a customer account first, then apply to become a vendor.</p>
 
                     <?php if (!empty($regErrors['form'])): ?>
                         <div class="alert alert-error" role="alert"><?= e($regErrors['form']) ?></div>
@@ -58,45 +58,14 @@
                     <form method="post" action="<?= BASE_URL ?>/auth/register" novalidate data-mode="register">
                         <input type="hidden" name="csrf" value="<?= $csrf ?>">
 
-                        <fieldset class="type-picker">
-                            <legend class="sr">Account type</legend>
-                            <label class="type-card">
-                                <input type="radio" name="account_type" value="customer" id="type_customer"
-                                       <?= $regOld['account_type'] !== 'vendor' ? 'checked' : '' ?>>
-                                <span class="type-title">Customer</span>
-                                <span class="type-sub">Shop groceries</span>
-                            </label>
-                            <label class="type-card">
-                                <input type="radio" name="account_type" value="vendor" id="type_vendor"
-                                       <?= $regOld['account_type'] === 'vendor' ? 'checked' : '' ?>>
-                                <span class="type-title">Vendor</span>
-                                <span class="type-sub">Sell on Econsave</span>
-                            </label>
-                        </fieldset>
-
-                        <!-- Opens when "Vendor" is selected -->
-                        <div class="vendor-fields">
-                            <div class="vendor-inner">
-                                <div class="form-grid">
-                                    <div class="field">
-                                        <label for="reg_store_name">Store name</label>
-                                        <input type="text" id="reg_store_name" name="store_name" autocomplete="organization"
-                                               value="<?= e($regOld['store_name']) ?>"
-                                               <?= isset($regErrors['store_name']) ? 'aria-invalid="true"' : '' ?>>
-                                        <p class="field-error" data-for="store_name"><?= e($regErrors['store_name'] ?? '') ?></p>
-                                    </div>
-                                    <div class="field">
-                                        <label for="reg_business_reg_no">SSM registration no.</label>
-                                        <input type="text" id="reg_business_reg_no" name="business_reg_no" inputmode="numeric"
-                                               placeholder="12 digits" value="<?= e($regOld['business_reg_no']) ?>"
-                                               <?= isset($regErrors['business_reg_no']) ? 'aria-invalid="true"' : '' ?>>
-                                        <p class="field-error" data-for="business_reg_no"><?= e($regErrors['business_reg_no'] ?? '') ?></p>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
                         <div class="form-grid">
+                            <div class="field full">
+                                <label for="reg_username">Username</label>
+                                <input type="text" id="reg_username" name="username" autocomplete="username" maxlength="32" autocapitalize="none" spellcheck="false" aria-describedby="reg-username-hint reg_username-error"
+                                       value="<?= e($regOld['username']) ?>" <?= err_attr($regErrors, 'username') ?>>
+                                <p class="field-error" data-for="username" id="reg_username-error"><?= err_text($regErrors, 'username') ?></p>
+                                <p class="hint" id="reg-username-hint">3–32 characters. Start with a letter; use letters, numbers, dots, underscores or hyphens. Usernames ignore case.</p>
+                            </div>
                             <div class="field full">
                                 <label for="reg_full_name">Full name</label>
                                 <input type="text" id="reg_full_name" name="full_name" autocomplete="name"
@@ -107,10 +76,11 @@
 
                             <div class="field">
                                 <label for="reg_email">Email</label>
-                                <input type="email" id="reg_email" name="email" autocomplete="email"
+                                <input type="email" id="reg_email" name="email" autocomplete="email" maxlength="120" placeholder="name@example.com" aria-describedby="reg-email-hint reg_email-error"
                                        value="<?= e($regOld['email']) ?>"
                                        <?= isset($regErrors['email']) ? 'aria-invalid="true"' : '' ?>>
-                                <p class="field-error" data-for="email"><?= e($regErrors['email'] ?? '') ?></p>
+                                <p class="field-error" data-for="email" id="reg_email-error"><?= e($regErrors['email'] ?? '') ?></p>
+                                <p class="hint" id="reg-email-hint">Include @ and a full domain, for example name@example.com.</p>
                             </div>
 
                             <div class="field">

@@ -132,10 +132,39 @@ async function submitCartRequest(form, data) {
     }
 }
 
+function validateQuantity(input) {
+    const quantity = Number(input.value);
+    const maximum = Number(input.max) || 99;
+    let message = '';
+    if (input.validity.badInput || !/^[0-9]+$/.test(input.value) || !Number.isInteger(quantity)) {
+        message = 'Enter a whole number, such as 1 or 2. Decimals are not allowed.';
+    } else if (quantity < 1 || quantity > maximum) {
+        message = 'Enter a whole number from 1 to ' + maximum + ', based on available stock.';
+    }
+    input.setCustomValidity(message);
+    const error = document.getElementById(input.getAttribute('aria-describedby'));
+    if (error) error.textContent = message;
+    if (message) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
+    return message;
+}
+
+document.addEventListener('input', event => {
+    if (event.target.matches('[data-quantity]')) validateQuantity(event.target);
+});
+document.addEventListener('change', event => {
+    if (event.target.matches('[data-quantity]')) validateQuantity(event.target);
+});
+
 document.addEventListener('submit', async event => {
     const form = event.target.closest('[data-cart-add]');
     if (!form) return;
     event.preventDefault();
+    const quantity = form.querySelector('[data-quantity]');
+    if (quantity && validateQuantity(quantity)) {
+        quantity.reportValidity();
+        return;
+    }
     if (form.getAttribute('aria-busy') === 'true') return;
     const button = form.querySelector('button[type="submit"]');
     const data = new FormData(form);
@@ -158,6 +187,88 @@ document.addEventListener('submit', async event => {
     }
 });
 
+(function () {
+    const pending = new Set();
+    let mutationQueue = Promise.resolve();
+
+    function buttonsFor(id) {
+        return [...document.querySelectorAll('[data-favorite-button]')].filter(button => button.dataset.favoriteId === id);
+    }
+
+    function syncFavorites(ids) {
+        const favorites = new Set(ids.map(String));
+        document.querySelectorAll('[data-favorite-form]').forEach(form => {
+            form.elements.favorite.value = favorites.has(form.dataset.favoriteId) ? '0' : '1';
+        });
+        document.querySelectorAll('[data-favorite-button]').forEach(button => {
+            const favorite = favorites.has(button.dataset.favoriteId);
+            const label = (favorite ? 'Remove ' : 'Add ') + button.dataset.favoriteName + (favorite ? ' from favorites' : ' to favorites');
+            button.setAttribute('aria-pressed', String(favorite));
+            button.setAttribute('aria-label', label);
+            button.title = label;
+        });
+    }
+
+    document.addEventListener('submit', async event => {
+        const form = event.target.closest('[data-favorite-form]');
+        if (!form) return;
+        event.preventDefault();
+        const id = form.dataset.favoriteId;
+        if (pending.has(id)) return;
+        pending.add(id);
+        const data = new FormData(form);
+        const focusedButton = buttonsFor(id).find(button => button === document.activeElement);
+        buttonsFor(id).forEach(button => { button.disabled = true; });
+        form.setAttribute('aria-busy', 'true');
+        const previousMutation = mutationQueue;
+        let releaseMutation;
+        mutationQueue = new Promise(resolve => { releaseMutation = resolve; });
+        await previousMutation;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 10000);
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                body: data,
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json' },
+                signal: controller.signal
+            });
+            if (!response.headers.get('content-type')?.includes('application/json')) {
+                throw new Error('Your favorites could not be confirmed. Refresh the page and try again.');
+            }
+            const result = await response.json();
+            if (!response.ok || !result.ok) throw new Error(result.message || 'Your favorites could not be updated. Try again.');
+            syncFavorites(result.favorites);
+            const grid = document.querySelector('[data-favorites-grid]');
+            const card = grid?.querySelector('[data-favorite-card="' + id + '"]');
+            if (card && !result.favorites.map(String).includes(id)) {
+                const focused = focusedButton && (document.activeElement === document.body || card.contains(document.activeElement));
+                const next = card.nextElementSibling?.querySelector('[data-favorite-button]:not(:disabled)')
+                    || card.previousElementSibling?.querySelector('[data-favorite-button]:not(:disabled)');
+                card.remove();
+                const count = grid.children.length;
+                grid.hidden = count === 0;
+                document.querySelector('[data-favorites-empty]').hidden = count !== 0;
+                document.querySelector('[data-favorites-count]').textContent = count + (count === 1 ? ' favorite' : ' favorites');
+                if (focused) (next || document.querySelector('[data-favorites-heading]')).focus();
+            }
+            showCartFeedback(result.message);
+        } catch (error) {
+            showCartFeedback(error.name === 'AbortError' || error instanceof TypeError
+                ? 'Could not confirm your favorites. Refresh the page to check before trying again.'
+                : error.message, 'error');
+        } finally {
+            clearTimeout(timeout);
+            pending.delete(id);
+            buttonsFor(id).forEach(button => { button.disabled = false; });
+            form.removeAttribute('aria-busy');
+            if (focusedButton?.isConnected && document.activeElement === document.body) focusedButton.focus();
+            releaseMutation();
+        }
+    });
+})();
+
 // ---------- Settings pop-up (gear icon) ----------
 (function () {
     const btn = document.getElementById('user-menu-btn');
@@ -166,6 +277,10 @@ document.addEventListener('submit', async event => {
     function setOpen(open) {
         panel.classList.toggle('open', open);
         btn.setAttribute('aria-expanded', open);
+        if (open) {
+            document.getElementById('nav')?.classList.remove('open');
+            document.querySelector('.nav-toggle')?.setAttribute('aria-expanded', 'false');
+        }
     }
     btn.addEventListener('click', e => {
         e.stopPropagation();
@@ -225,15 +340,23 @@ document.addEventListener('submit', async event => {
     const forms = document.querySelectorAll('form[data-mode]');
     if (!forms.length) return;
 
-    const isCustomer = form => !form.elements.account_type || form.elements.account_type.value !== 'vendor';
-
     const rules = {
-        store_name: (v, form) => isCustomer(form) || /^[\p{L}\p{N}][\p{L}\p{N}\s&.'-]{1,59}$/u.test(v.trim())
-            || 'Enter your store name (2 to 60 characters).',
-        business_reg_no: (v, form) => isCustomer(form) || /^\d{12}$/.test(v.replace(/[\s-]/g, ''))
-            || 'Enter your 12-digit SSM registration number.',
+        username: value => /^[a-z][a-z0-9._-]{2,31}$/i.test(value.trim())
+            || 'Use 3 to 32 characters: start with a letter, then use letters, numbers, dots, underscores or hyphens.',
+        identifier: value => value.includes('@') ? rules.email(value) : rules.username(value),
         full_name: v => /^\p{L}[\p{L}\s.'-]{1,59}$/u.test(v.trim()) || 'Enter your full name (2 to 60 letters).',
-        email: v => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()) || 'Enter a valid email address.',
+        email: value => {
+            const email = value.trim();
+            if (!email) return 'Enter your email address, for example name@example.com.';
+            if (email.length > 120) return 'Use an email address with no more than 120 characters.';
+            if (/\s/.test(email)) return 'Remove spaces from your email address, for example name@example.com.';
+            if ((email.match(/@/g) || []).length !== 1) return 'Include one @ between your name and domain, for example name@example.com.';
+            const [name, domain] = email.split('@');
+            if (!name) return 'Enter the name before @, for example name@example.com.';
+            if (!domain || !domain.includes('.')) return 'Include a complete domain after @, for example example.com.';
+            return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+                || 'Check the email spelling and punctuation. Use a format like name@example.com.';
+        },
         phone: v => /^(\+?60|0)1\d{8,9}$/.test(v.replace(/[\s-]/g, '')) || 'Enter a valid Malaysian mobile number, e.g. 012-345 6789.',
         password: (v, form) => {
             if (form.dataset.mode === 'login') return v !== '' || 'Enter your password.';
@@ -258,10 +381,6 @@ document.addEventListener('submit', async event => {
             i.addEventListener('blur', () => check(form, i));
             i.addEventListener('input', () => { if (i.hasAttribute('aria-invalid')) check(form, i); });
         });
-        // Switching back to "Customer" clears any vendor-field errors
-        form.querySelectorAll('input[name="account_type"]').forEach(r => r.addEventListener('change', () => {
-            inputs.filter(i => i.name === 'store_name' || i.name === 'business_reg_no').forEach(i => check(form, i));
-        }));
         form.addEventListener('submit', e => {
             let firstBad = null;
             inputs.forEach(i => { if (!check(form, i) && !firstBad) firstBad = i; });
@@ -382,21 +501,185 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
 (function () {
     let timer = null;
     let token = 0;
+    const confirmedPrices = new WeakMap();
+    const syncShopSort = enhanceShopSort();
 
-    function normalizePriceRange(form) {
+    function enhanceShopSort() {
+        const select = document.getElementById('shop-sort');
+        if (!select) return () => {};
+        const wrapper = document.createElement('div');
+        wrapper.className = 'sort-select';
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.id = 'shop-sort-button';
+        trigger.className = 'sort-trigger';
+        trigger.setAttribute('role', 'combobox');
+        trigger.setAttribute('aria-haspopup', 'listbox');
+        trigger.setAttribute('aria-controls', 'shop-sort-options');
+        trigger.setAttribute('aria-expanded', 'false');
+        trigger.setAttribute('aria-labelledby', 'shop-sort-label shop-sort-value');
+        trigger.innerHTML = '<span id="shop-sort-value"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+        const selectedText = trigger.querySelector('span');
+        const menu = document.createElement('div');
+        menu.id = 'shop-sort-options';
+        menu.className = 'sort-options';
+        menu.setAttribute('role', 'listbox');
+        menu.setAttribute('aria-labelledby', 'shop-sort-label');
+        menu.hidden = true;
+        let activeIndex = select.selectedIndex;
+        let search = '';
+        let searchTime = 0;
+        const options = [...select.options].map((option, index) => {
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.id = 'shop-sort-option-' + index;
+            item.className = 'sort-option';
+            item.tabIndex = -1;
+            item.setAttribute('role', 'option');
+            item.innerHTML = '<span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
+            item.querySelector('span').textContent = option.textContent;
+            item.addEventListener('click', () => choose(index));
+            item.addEventListener('pointermove', () => setActive(index));
+            menu.append(item);
+            return item;
+        });
+        select.before(wrapper);
+        wrapper.append(trigger, menu, select);
+
+        function setActive(index) {
+            activeIndex = (index + options.length) % options.length;
+            options.forEach((option, optionIndex) => option.classList.toggle('is-active', optionIndex === activeIndex));
+            if (!menu.hidden) {
+                trigger.setAttribute('aria-activedescendant', options[activeIndex].id);
+                options[activeIndex].scrollIntoView({ block: 'nearest' });
+            }
+        }
+
+        function sync() {
+            selectedText.textContent = select.options[select.selectedIndex].textContent;
+            options.forEach((option, index) => option.setAttribute('aria-selected', String(index === select.selectedIndex)));
+            setActive(select.selectedIndex);
+        }
+
+        function close() {
+            menu.hidden = true;
+            trigger.setAttribute('aria-expanded', 'false');
+            trigger.removeAttribute('aria-activedescendant');
+        }
+
+        function open() {
+            menu.hidden = false;
+            menu.style.maxHeight = '260px';
+            const bounds = trigger.getBoundingClientRect();
+            const headerBottom = document.querySelector('.site-header')?.getBoundingClientRect().bottom || 0;
+            const above = bounds.top - Math.max(12, headerBottom + 8);
+            const below = window.innerHeight - bounds.bottom - 12;
+            const opensUp = below < menu.scrollHeight && above > below;
+            wrapper.classList.toggle('opens-up', opensUp);
+            menu.style.maxHeight = Math.max(44, Math.min(260, (opensUp ? above : below) - 8)) + 'px';
+            trigger.setAttribute('aria-expanded', 'true');
+            setActive(select.selectedIndex);
+        }
+
+        function choose(index) {
+            const changed = select.selectedIndex !== index;
+            select.selectedIndex = index;
+            sync();
+            close();
+            trigger.focus();
+            if (changed) select.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+
+        trigger.addEventListener('click', () => menu.hidden ? open() : close());
+        trigger.addEventListener('keydown', event => {
+            if (event.key === 'Escape' || event.key === 'Tab') {
+                if (event.key === 'Escape' && !menu.hidden) event.preventDefault();
+                close();
+                return;
+            }
+            if (['ArrowDown', 'ArrowUp', 'Home', 'End', 'Enter', ' '].includes(event.key)) {
+                event.preventDefault();
+                const wasClosed = menu.hidden;
+                if (wasClosed) open();
+                if (event.key === 'Home') setActive(0);
+                else if (event.key === 'End') setActive(options.length - 1);
+                else if (!wasClosed && event.key === 'ArrowDown') setActive(activeIndex + 1);
+                else if (!wasClosed && event.key === 'ArrowUp') setActive(activeIndex - 1);
+                else if (!wasClosed && (event.key === 'Enter' || event.key === ' ')) choose(activeIndex);
+                return;
+            }
+            if (event.key.length !== 1 || event.ctrlKey || event.altKey || event.metaKey) return;
+            event.preventDefault();
+            const now = Date.now();
+            search = now - searchTime > 700 ? event.key.toLowerCase() : search + event.key.toLowerCase();
+            searchTime = now;
+            if (menu.hidden) open();
+            const query = [...search].every(character => character === search[0]) ? search[0] : search;
+            const start = query.length === 1 ? activeIndex + 1 : activeIndex;
+            for (let offset = 0; offset < options.length; offset++) {
+                const index = (start + offset) % options.length;
+                if (options[index].textContent.trim().toLowerCase().startsWith(query)) {
+                    setActive(index);
+                    break;
+                }
+            }
+        });
+        wrapper.addEventListener('focusout', event => {
+            if (!wrapper.contains(event.relatedTarget)) close();
+        });
+        document.addEventListener('click', event => {
+            if (!wrapper.contains(event.target)) close();
+        });
+        window.addEventListener('resize', close);
+        select.addEventListener('change', sync);
+        document.getElementById('shop-sort-label').htmlFor = trigger.id;
+        select.hidden = true;
+        sync();
+        return sync;
+    }
+
+    function formatPrice(input) {
+        if (input.value !== '' && Number.isFinite(input.valueAsNumber)) {
+            input.value = input.valueAsNumber.toFixed(2);
+        }
+        confirmedPrices.set(input, input.value);
+    }
+
+    function validatePriceRange(form, showError = false) {
         const minimum = form?.querySelector('#shop-min');
         const maximum = form?.querySelector('#shop-max');
-        if (!minimum || !maximum) return;
-        maximum.min = minimum.value || '0';
-        if (Number.isFinite(minimum.valueAsNumber) && Number.isFinite(maximum.valueAsNumber) && maximum.valueAsNumber < minimum.valueAsNumber) {
-            maximum.value = minimum.value;
+        if (!minimum || !maximum) return true;
+        const invalid = Number.isFinite(minimum.valueAsNumber) && Number.isFinite(maximum.valueAsNumber)
+            && maximum.valueAsNumber < minimum.valueAsNumber;
+        const error = form.querySelector('#shop-price-error');
+        if (error) {
+            error.textContent = invalid ? 'Max price cannot be lower than Min price.' : '';
+            error.hidden = !invalid;
         }
+        if (invalid) {
+            maximum.setAttribute('aria-invalid', 'true');
+            if (showError) {
+                const dialog = document.getElementById('shop-price-dialog');
+                if (dialog?.showModal) {
+                    if (!dialog.open) dialog.showModal();
+                } else {
+                    alert('Max price cannot be lower than Min price.');
+                    maximum.focus();
+                }
+            }
+            return false;
+        }
+        maximum.removeAttribute('aria-invalid');
+        return !showError || (minimum.reportValidity() && maximum.reportValidity());
     }
-    normalizePriceRange(document.getElementById('shop-filters'));
+    document.querySelectorAll('#shop-min, #shop-max').forEach(formatPrice);
+    validatePriceRange(document.getElementById('shop-filters'));
+    document.getElementById('shop-price-dialog')?.addEventListener('close', () => {
+        document.getElementById('shop-max')?.focus();
+    });
 
     // Builds /shop?q=milk from a form, leaving empty fields out so the address stays tidy
     function urlFor(form) {
-        normalizePriceRange(form);
         const params = new URLSearchParams();
         for (const [key, value] of new FormData(form)) {
             if (value !== '') params.append(key, value);
@@ -437,7 +720,9 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
                     if (input.type === 'radio' || input.type === 'checkbox') input.checked = freshInput.checked;
                     else input.value = freshInput.value;
                 });
-                normalizePriceRange(form);
+                form?.querySelectorAll('#shop-min, #shop-max').forEach(formatPrice);
+                validatePriceRange(form);
+                syncShopSort();
             }
             if (feedback) {
                 const summary = old.querySelector('[data-results-summary]');
@@ -474,23 +759,37 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
     document.addEventListener('input', e => {
         const form = liveForm(e.target);
         if (!form) return;
-        if (e.target.id === 'shop-min') normalizePriceRange(form);
         ++token;
         clearTimeout(timer);
-        timer = setTimeout(() => refresh(urlFor(form), form.dataset.live, false), 250);
+        if (e.target.id === 'shop-min' || e.target.id === 'shop-max') {
+            document.querySelector(form.dataset.live)?.removeAttribute('aria-busy');
+            return;
+        }
+        timer = setTimeout(() => {
+            if (validatePriceRange(form, true)) refresh(urlFor(form), form.dataset.live, false);
+        }, 250);
     });
 
-    document.addEventListener('change', event => {
+    function confirmPrice(event) {
         if (event.target.id === 'shop-min' || event.target.id === 'shop-max') {
-            normalizePriceRange(liveForm(event.target));
+            const form = liveForm(event.target);
+            if (!form) return;
+            if (confirmedPrices.get(event.target) === event.target.value && !event.target.validity.badInput) return;
+            clearTimeout(timer);
+            formatPrice(event.target);
+            if (validatePriceRange(form, true)) refresh(urlFor(form), form.dataset.live, false);
         }
-    });
+    }
+    document.addEventListener('change', confirmPrice);
+    document.addEventListener('focusout', confirmPrice);
 
     document.addEventListener('submit', event => {
         const form = event.target.matches('form[data-live]') ? event.target : null;
         if (!form) return;
         event.preventDefault();
         clearTimeout(timer);
+        form.querySelectorAll('#shop-min, #shop-max').forEach(formatPrice);
+        if (!validatePriceRange(form, true)) return;
         refresh(urlFor(form), form.dataset.live, false);
     });
 
@@ -547,6 +846,11 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
             if (!res.ok || !fresh || !doc.querySelector('.side-nav')) throw new Error('not a panel page');
             if (mine !== token) return;
             main.innerHTML = fresh.innerHTML;
+            const currentBack = document.querySelector('.page-navigation');
+            const freshBack = doc.querySelector('.page-navigation');
+            if (currentBack && freshBack) currentBack.replaceWith(freshBack);
+            else if (currentBack) currentBack.remove();
+            else if (freshBack) document.getElementById('main').prepend(freshBack);
             enhanceFormAccessibility(main);
             document.title = doc.title;
             if (push) history.pushState(null, '', url);
@@ -624,8 +928,9 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
         clearTimeout(timer);
         if (!form.isConnected) return;
         if (saving) { queued = true; return; }
+        inputs().forEach(validateQuantity);
         if (!removals.length && !form.reportValidity()) {
-            status.textContent = 'Enter a valid quantity before the cart can be saved.';
+            status.textContent = inputs().map(validateQuantity).find(Boolean) || 'Check the highlighted quantity before saving.';
             checkoutRequested = false;
             return;
         }
@@ -665,6 +970,7 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
                 if (input.value === snapshot[input.name]) input.value = item.qty;
                 input.max = item.max;
                 input.dataset.price = item.price;
+                validateQuantity(input);
                 row.querySelector('[data-unit-price]').textContent = currency(item.price);
                 row.querySelector('[data-line-total]').textContent = currency(item.line);
             });
@@ -718,19 +1024,23 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
             if (Object.prototype.hasOwnProperty.call(draft.quantities, input.name)) input.value = String(draft.quantities[input.name]);
         });
     } catch (error) {}
+    inputs().forEach(validateQuantity);
     form.addEventListener('input', event => {
         if (!event.target.matches('.qty-input')) return;
+        validateQuantity(event.target);
         storeDraft();
         preview();
         clearTimeout(timer);
         retry.hidden = true;
         status.textContent = form.checkValidity()
             ? 'Changes will save automatically…'
-            : 'Enter a quantity between 1 and the available stock.';
+            : inputs().map(validateQuantity).find(Boolean);
         if (form.checkValidity()) timer = setTimeout(save, 400);
     });
     form.addEventListener('change', event => {
-        if (event.target.matches('.qty-input') && form.checkValidity()) save();
+        if (!event.target.matches('.qty-input')) return;
+        validateQuantity(event.target);
+        if (form.checkValidity()) save();
     });
     form.addEventListener('submit', event => {
         event.preventDefault();

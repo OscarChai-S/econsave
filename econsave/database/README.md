@@ -16,6 +16,9 @@ database/
     005_add_support_and_password_recovery.sql
     006_add_product_information.sql
     007_add_profile_photo.sql
+    008_add_persistent_carts.sql
+    009_add_favorites.sql
+    010_revise_account_identity_and_provisioning.sql
 ```
 
 ## Fresh installation
@@ -24,7 +27,29 @@ database/
 2. In phpMyAdmin, open the Import tab and import `setup/econsave.sql`.
 3. Optionally import `seeds/demo_users.sql` afterward to add the four test accounts and assign some starting products to the demo vendor.
 
-The setup file creates `econsave_db`, its complete current tables, starting categories, and starting products. It already includes the changes in migrations `001` through `007`.
+The setup file creates `econsave_db`, its complete current tables, starting categories, and starting products. It already includes the changes in migrations `001` through `010`.
+
+One import includes all thirteen application tables:
+
+| Table | Included requirements |
+| --- | --- |
+| `users` | Unique usernames; customer, vendor, staff and admin roles; hashed passwords and temporary-password restrictions; optional privileged contact email; vendor details; account status and suspension reasons; nullable profile photo |
+| `addresses` | Saved delivery addresses and the default-address flag |
+| `categories` | Category details, icons and home-page positions |
+| `products` | Vendor/category links; stock and pricing; images; review status and notes; brand, origin, ingredients and storage information |
+| `cart_items` | Saved quantities per account and product, with automatic cleanup when an account or product is deleted |
+| `favorite_items` | Unique favorite products per account, without quantities; automatic cleanup when an account or product is deleted |
+| `orders` | Customer links, order status, totals, delivery details and payment method |
+| `order_items` | Order/product links and the purchased name, price, quantity and vendor snapshot |
+| `support_messages` | Support requests, resolution state and queue/throttling indexes |
+| `password_reset_tokens` | Unique hashed reset tokens, expiry/use timestamps and account/request throttling indexes |
+| `vendor_applications` | Customer applications, business uniqueness, vendor linkage and review state |
+| `account_recovery_requests` | Username access requests, throttling and administrator review |
+| `account_security_events` | Provisioning, application, credential, role/status and recovery events without secrets |
+
+The setup also creates the required foreign keys and unique indexes and inserts six categories and eighteen starting products. It sets the import connection and every table to `utf8mb4` with `utf8mb4_unicode_ci`, including when an empty `econsave_db` already exists with different defaults. Save and import the SQL file as UTF-8 so the emoji remain intact.
+
+Demo login accounts remain optional in `seeds/demo_users.sql`. No demo accounts, orders, addresses, support requests or reset tokens are created by the setup file. Profile photos are files in private storage, and password-reset mail requires separate PHP mail configuration; SQL alone does not configure either service.
 
 Import the setup file once into a new database. Do not import the migrations afterward, and do not re-import the setup file when restarting the website.
 
@@ -43,6 +68,9 @@ The numbered files correspond to the previous update scripts:
 | `005_add_support_and_password_recovery.sql` | New | Adds the support inbox and hashed, expiring password-reset tokens; safe to repeat |
 | `006_add_product_information.sql` | New | Adds `brand`, `origin`, `ingredients` and `storage` to products; apply once when these columns are absent |
 | `007_add_profile_photo.sql` | New | Adds nullable `users.profile_photo`; apply once when this column is absent; existing users keep the initials fallback |
+| `008_add_persistent_carts.sql` | New | Adds account cart storage; requires `users` and `products`; safe to repeat |
+| `009_add_favorites.sql` | New | Adds account favorites; requires `users` and `products`; safe to repeat |
+| `010_revise_account_identity_and_provisioning.sql` | New | Adds usernames, optional privileged contact email, temporary-password state, vendor applications, managed recovery and audit; apply once after `009` using the account upgrade command |
 
 Apply only the missing migrations, in numeric order, and record each filename and import date in your database change log. A database that already received the old update script does not need the renamed migration.
 
@@ -52,7 +80,7 @@ These are manual migrations. There is no automatic migration runner or migration
 
 For each future database change:
 
-1. Add a new file under `migrations/`, beginning with the next unused number, currently `008`.
+1. Add a new file under `migrations/`, beginning with the next unused number, currently `011`.
 2. Include `USE econsave_db;` and the statements needed to upgrade the existing schema. Describe prerequisites and expected results in this README.
 3. Update `setup/econsave.sql` to produce the same final structure for new installations. Keep optional test accounts in `seeds/`.
 4. Validate the new migration against the previous schema and check that the result matches a fresh setup.
@@ -60,6 +88,30 @@ For each future database change:
 
 Update the included migration range documented here and in the root README whenever the setup snapshot gains another migration.
 
+Migration `010` preserves user IDs and relationships, assigns `user_<ID>` usernames, moves privileged email to contact metadata and consumes outstanding recovery links. `scripts/upgrade-accounts.php --apply` backs up the database and profile photos first. Do not rerun its SQL or import demo seeds to upgrade existing users. See [account system](../docs/account-system.md) for recovery, partial-upgrade handling and credential delivery.
+
 ## Profile photo storage
 
 Migration `007` changes only the users table. Photos are stored separately in private `storage/profile-photos/`; grant PHP write access there and back up both the database and that directory. New registrations start with no photo and can upload one from My account. No GD extension is required; PHP `fileinfo` validates MIME types. Serve only `public/` as the document root.
+
+## Saved carts
+
+Apply migration `008` before deploying the saved-cart application changes. It creates `cart_items` without changing existing users, products or orders. Cart edits are saved immediately; logging out ends access to the account cart, and logging in restores it. Guest items merge at login and existing authenticated session carts are saved on their next request. Removed and purchased items do not return on the next login. Cart storage does not reserve stock, and current product availability and prices still apply.
+
+Run `node econsave/scripts/verify-cart-persistence.mjs` from the repository root to compare migration `008` with a fresh install and check real cart, authentication and checkout requests. The harness creates and removes its own randomly named databases and temporary PHP server/session directory. It requires PHP with `mysqli`, Node.js and MySQL permissions to create/drop the temporary databases and a verification trigger; it does not change the installed application database.
+
+Verified on **November 6, 2026**: all **22 cart-persistence checks** and **119 basic-module checks** passed. Migration `008` was applied to the existing local development database; account, product and order counts were unchanged.
+
+## Favorites
+
+Apply migration `009` before deploying Favorites to an existing installation. It creates `favorite_items` without changing existing accounts, carts, products or orders. A customer/product pair can appear only once, and no quantity is stored. Guest favorites merge into the customer's account after login; logout and session invalidation hide the account's list.
+
+Favorites remain independent of cart edits and checkout. Out-of-stock and archived products can remain in Favorites, but only live products with stock can be added to the cart. Run `node econsave/scripts/verify-favorites.mjs` from the repository root to validate fresh/upgrade schema parity and actual guest/customer HTTP flows using disposable databases and sessions.
+
+Verified on **November 6, 2026**: **41 Favorites checks**, **22 cart-persistence checks** and **135 basic-module checks** passed. Migration `009` was applied to the existing local development database; account, product, order and cart-item counts were unchanged.
+
+## Account migration applied November 6, 2026
+
+The account upgrade command backed up the existing database and private profile photos, then applied migration `010` to the local installation. Keep the printed backup directory private and retain it for recovery. All four installed accounts retained their IDs, roles, passwords and relationships; usernames were assigned as `user_<ID>`. A repeat preflight confirmed the migration was already installed and made no changes.
+
+Migration/fresh-schema parity and legacy-account backfill passed in isolated databases. The completed account implementation passed **209 basic-module checks**, **22 cart-persistence checks** and **41 Favorites checks**. A final read-only check confirmed four installed accounts and zero remaining acceptance databases. External sender/transport and owner email recovery configuration remain separate deployment steps; see [account-system.md](../docs/account-system.md).

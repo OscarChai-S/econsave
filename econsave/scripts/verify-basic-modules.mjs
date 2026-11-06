@@ -7,12 +7,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { verifyAccountMigration, verifyAccountFlows } from './account-checks.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const php = process.env.ECONSAVE_PHP || (process.platform === 'win32' ? 'C:\\xampp\\php\\php.exe' : 'php');
 const suffix = randomBytes(6).toString('hex');
 const database = `econsave_verify_${suffix}`;
 const upgradeDatabase = `${database}_upgrade`;
+const accountUpgradeDatabase = `${database}_accounts`;
 const environment = { ...process.env, ECONSAVE_DB_NAME: database, ECONSAVE_APP_CONFIG: path.join(root, 'app/config/config.php') };
 const messages = [];
 const photoDirectory = path.join(root, 'storage/profile-photos');
@@ -119,9 +121,9 @@ class Client {
         return { status: response.status, headers: response.headers, bytes, text };
     }
 
-    async login(email, password = 'VerifyBasic7!') {
+    async login(identifier, password = 'VerifyBasic7!') {
         await this.request('/auth/login');
-        return this.request('/auth/login', { email, password });
+        return this.request('/auth/login', { identifier, password });
     }
 
     async photo(bytes, name = 'photo.png', extra = {}) {
@@ -153,6 +155,7 @@ try {
     const freshTable = query(`SHOW CREATE TABLE ${database}.users`)[0]['Create Table'];
     const upgradedTable = query(`SHOW CREATE TABLE ${upgradeDatabase}.users`)[0]['Create Table'];
     check(freshTable === upgradedTable, 'migration 007 matches the fresh-install users schema');
+    verifyAccountMigration({ schema, root, query, check, upgradeDatabase: accountUpgradeDatabase, database });
 
     smtp = net.createServer(socket => {
         smtpConnections++;
@@ -198,11 +201,22 @@ try {
     Object.assign(environment, {
         ECONSAVE_RESET_MAIL_ENABLED: '1', ECONSAVE_MAIL_FROM: 'verify-sender@example.test', ECONSAVE_PUBLIC_URL: base,
         ECONSAVE_PUBLIC_DIR: path.join(root, 'public'), TMP: temporary, TEMP: temporary,
+        ECONSAVE_OWNER_ADMIN_ID: '2', ECONSAVE_OWNER_RECOVERY_EMAIL: 'verify-owner@example.test',
     });
     const router = path.join(temporary, 'router.php');
     writeFileSync(router, `<?php
 $requestPath = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 if ($requestPath !== '/econsave' && !str_starts_with($requestPath, '/econsave/')) { http_response_code(404); exit; }
+$publicDirectory = realpath(getenv('ECONSAVE_PUBLIC_DIR'));
+$asset = realpath($publicDirectory . substr($requestPath, strlen('/econsave')));
+$assetTypes = ['css' => 'text/css', 'js' => 'text/javascript', 'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp', 'svg' => 'image/svg+xml', 'ico' => 'image/x-icon'];
+if ((str_starts_with($requestPath, '/econsave/assets/') || str_starts_with($requestPath, '/econsave/uploads/products/'))
+    && $asset && is_file($asset) && str_starts_with($asset, $publicDirectory . DIRECTORY_SEPARATOR)
+    && isset($assetTypes[strtolower(pathinfo($asset, PATHINFO_EXTENSION))])) {
+    header('Content-Type: ' . $assetTypes[strtolower(pathinfo($asset, PATHINFO_EXTENSION))]);
+    readfile($asset);
+    return;
+}
 $_GET['url'] = trim(substr($requestPath, strlen('/econsave')), '/');
 require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
 `);
@@ -244,7 +258,7 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     const member = new Client();
     await member.request('/auth/register');
     const registration = await member.request('/auth/register', {
-        account_type: 'customer', full_name: 'Verification Member', email, phone: '0123456789',
+        username: `member-${suffix}`, account_type: 'customer', full_name: 'Verification Member', email, phone: '0123456789',
         password: 'VerifyBasic7!', confirm_password: 'VerifyBasic7!',
     });
     check(registration.status === 302, 'member registration succeeds');
@@ -258,14 +272,14 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     const roles = {};
     for (const role of ['admin', 'staff', 'vendor', 'customer']) {
         const fixtureEmail = `${role}-${suffix}@example.test`;
-        const fixture = query(`INSERT INTO users (full_name,email,phone,password_hash,role,status,store_name,business_reg_no)
-            SELECT ?,?,'0123456789',password_hash,?,'active',?,? FROM users WHERE id = ?`,
-        [`Verification ${role}`, fixtureEmail, role, role === 'vendor' ? 'Verification Store' : null,
+        const fixture = query(`INSERT INTO users (username,full_name,email,phone,password_hash,role,status,store_name,business_reg_no)
+            SELECT ?,?,?,'0123456789',password_hash,?,'active',?,? FROM users WHERE id = ?`,
+        [`${role}-${suffix}`, `Verification ${role}`, fixtureEmail, role, role === 'vendor' ? 'Verification Store' : null,
             role === 'vendor' ? '123456789012' : null, memberId]);
         const client = new Client();
-        assert.equal((await client.login(fixtureEmail)).status, 302);
+        assert.equal((await client.login(`${role}-${suffix}`)).status, 302);
         await client.request('/account');
-        roles[role] = { id: Number(fixture.id), client, email: fixtureEmail };
+        roles[role] = { id: Number(fixture.id), client, email: fixtureEmail, username: `${role}-${suffix}` };
     }
     const admin = roles.admin.client;
     for (const [role, client] of [['member', member], ['staff', roles.staff.client], ['vendor', roles.vendor.client]]) {
@@ -357,6 +371,140 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     check((await roles.staff.client.request('/staff')).status === 200
         && (await roles.vendor.client.request('/vendor')).status === 200, 'existing staff and vendor dashboards remain accessible');
 
+    for (const role of ['vendor', 'staff', 'admin']) {
+        const client = roles[role].client;
+        for (const [route, data] of [
+            ['/cart', undefined],
+            ['/cart/add', { id: String(productId), qty: '1' }],
+            ['/cart/update', { [`qty[${productId}]`]: '2' }],
+            ['/order/checkout', undefined],
+            ['/order/checkout', { payment: 'cod' }],
+            ['/order/history', undefined],
+        ]) {
+            check((await client.request(route, data)).status === 403, `${role} cannot access customer purchasing: ${route} ${data ? 'POST' : 'GET'}`);
+        }
+        const storefront = await client.request('/shop');
+        check(!storefront.text.includes('data-cart-add') && !storefront.text.includes('class="cart-link"'),
+            `${role} has no purchasing controls`);
+        check(!(await client.request('/account')).text.includes('/order/history'), `${role} profile has no customer order links`);
+        const returningClient = new Client();
+        await returningClient.request('/auth/login?next=/order/checkout');
+        const roleLogin = await returningClient.login(roles[role].username);
+        check(roleLogin.status === 302 && roleLogin.headers.get('location').endsWith('/' + role),
+            `${role} login leaves a customer checkout continuation and opens the role dashboard`);
+    }
+    check((await roles.staff.client.request('/sell')).status === 403
+        && (await roles.staff.client.request('/sell', { name: 'Disallowed listing' })).status === 403,
+    'staff cannot sell through GET or POST');
+
+    const vendorProductName = `Vendor verification ${suffix}`;
+    check((await roles.vendor.client.request('/sell', {
+        name: vendorProductName, category_id: '1', price: '2.50', unit: 'each', stock: '20',
+        description: 'Vendor ownership and stock verification', action: 'publish', vendor_id: String(roles.admin.id),
+    })).status === 302, 'vendor can submit its own listing');
+    const vendorProduct = query('SELECT * FROM products WHERE name = ?', [vendorProductName])[0];
+    check(Number(vendorProduct.vendor_id) === roles.vendor.id && vendorProduct.status === 'pending',
+        'vendor attribution is fixed to the signed-in vendor and requires review');
+    const impersonationName = `Disallowed attribution ${suffix}`;
+    const impersonation = await admin.request('/sell', {
+        name: impersonationName, category_id: '1', price: '2.50', unit: 'each', stock: '20',
+        description: 'Must not be published', action: 'publish', vendor_id: String(roles.vendor.id),
+    });
+    check(impersonation.status === 200 && impersonation.text.includes('cannot publish as a vendor')
+        && query('SELECT id FROM products WHERE name = ?', [impersonationName]).length === 0,
+    'administrator cannot create a listing attributed to a vendor');
+    const reassignment = await admin.request(`/sell/edit/${productId}`, {
+        name: updatedName, category_id: '1', price: '4.25', unit: 'each', stock: '9',
+        description: 'Updated verification product', action: 'publish', vendor_id: String(roles.vendor.id),
+    });
+    check(reassignment.status === 200
+        && query('SELECT vendor_id FROM products WHERE id = ?', [productId])[0].vendor_id === null,
+    'administrator cannot reassign a house listing to a vendor');
+    check((await admin.request(`/sell/edit/${vendorProduct.id}`)).status === 403
+        && (await admin.request(`/sell/edit/${vendorProduct.id}`, {
+            name: 'Disallowed vendor edit', category_id: '1', price: '2.50', unit: 'each', stock: '20', action: 'publish',
+        })).status === 403
+        && query('SELECT status FROM products WHERE id = ?', [vendorProduct.id])[0].status === 'pending',
+    'administrator cannot edit or publish a vendor-owned listing through Sell');
+    check(!(await admin.request('/sell')).text.includes('id="sl_vendor"'), 'administrator listing form has no vendor selector');
+    check(!(await admin.request('/vendor/products')).text.includes(`/sell/edit/${vendorProduct.id}`),
+        'administrator vendor overview does not offer vendor editing');
+    await roles.staff.client.request('/staff/restock', { id: String(vendorProduct.id), direction: 'add', quantity: '3' });
+    check(Number(query('SELECT stock FROM products WHERE id = ?', [vendorProduct.id])[0].stock) === 20,
+        'inventory adjustments cannot bypass pending listing review');
+    await roles.staff.client.request('/staff/review', { id: String(vendorProduct.id), decision: 'approve' });
+
+    const quantityClient = new Client();
+    await quantityClient.request('/auth/login');
+    await quantityClient.request('/cart/add', { id: String(vendorProduct.id), qty: '1' });
+    for (const quantity of ['2.5', '0', '-1', '1e2', '2items', '', '100']) {
+        const result = await quantityClient.request('/cart/update', { [`qty[${vendorProduct.id}]`]: quantity },
+            { headers: { Accept: 'application/json' } });
+        check(result.status === 422 && JSON.parse(result.text).items[0].qty === 1,
+            `cart rejects invalid quantity without changing saved cart: ${JSON.stringify(quantity)}`);
+    }
+    const invalidAdd = await quantityClient.request('/cart/add', { id: String(vendorProduct.id), qty: '1.5' },
+        { headers: { Accept: 'application/json' } });
+    check(invalidAdd.status === 422 && JSON.parse(invalidAdd.text).count === 1, 'add-to-cart rejects fractional quantities');
+    const malformedQuantities = await quantityClient.request('/cart/update', { qty: 'invalid' },
+        { headers: { Accept: 'application/json' } });
+    check(malformedQuantities.status === 422, 'cart rejects a malformed quantity collection');
+    await quantityClient.request('/cart/add', { id: String(productId), qty: '1' });
+    const mixedQuantities = await quantityClient.request('/cart/update', {
+        [`qty[${productId}]`]: '3', [`qty[${vendorProduct.id}]`]: '2.5',
+    }, { headers: { Accept: 'application/json' } });
+    check(mixedQuantities.status === 422 && JSON.parse(mixedQuantities.text).items.every(item => item.qty === 1),
+        'invalid quantity prevents partial changes to other cart items');
+    const removal = await quantityClient.request('/cart/update', {
+        remove: String(vendorProduct.id), [`qty[${vendorProduct.id}]`]: '2.5',
+    }, { headers: { Accept: 'application/json' } });
+    check(removal.status === 200 && JSON.parse(removal.text).items.every(item => item.id !== Number(vendorProduct.id)),
+        'removing an item works even when its draft quantity is invalid');
+
+    const staff = roles.staff.client;
+    const stockOfVendorProduct = () => Number(query('SELECT stock FROM products WHERE id = ?', [vendorProduct.id])[0].stock);
+    for (const adjustment of [
+        { direction: 'add', quantity: '3', expected: 23 },
+        { direction: 'add', quantity: '2', expected: 25 },
+        { direction: 'remove', quantity: '5', expected: 20 },
+        { direction: 'remove', quantity: '21', expected: 20 },
+        { direction: 'add', quantity: '99999', expected: 20 },
+        { direction: 'add', quantity: '2.5', expected: 20 },
+        { direction: 'add', quantity: '-2', expected: 20 },
+        { direction: 'add', quantity: '0', expected: 20 },
+        { direction: 'replace', quantity: '3', expected: 20 },
+        { stock: '3', expected: 20 },
+        { direction: 'remove', quantity: '20', expected: 0 },
+        { direction: 'remove', quantity: '1', expected: 0 },
+        { direction: 'add', quantity: '99999', expected: 99999 },
+        { direction: 'add', quantity: '1', expected: 99999 },
+        { direction: 'remove', quantity: '99979', expected: 20 },
+    ]) {
+        await staff.request('/staff/restock', { id: String(vendorProduct.id), ...adjustment });
+        check(stockOfVendorProduct() === adjustment.expected,
+            `inventory adjustment preserves correct stock: ${JSON.stringify(adjustment)}`);
+    }
+    check((await roles.vendor.client.request('/staff/restock', {
+        id: String(vendorProduct.id), direction: 'add', quantity: '3',
+    })).status === 403, 'vendors cannot use staff inventory adjustments');
+    check((await staff.request('/staff/restock', {
+        csrf: 'invalid', id: String(vendorProduct.id), direction: 'add', quantity: '3',
+    })).status === 403 && stockOfVendorProduct() === 20, 'inventory adjustments require a valid CSRF token');
+    for (const [invalidEmail, guidance] of [
+        ['a', '3 to 32'],
+        ['name@', 'domain'],
+        ['name@example', 'domain'],
+        ['name @example.com', 'spaces'],
+    ]) {
+        const response = await quantityClient.request('/auth/login', { identifier: invalidEmail, password: 'VerifyBasic7!' });
+        check(response.text.includes(guidance), `email validation explains how to correct ${invalidEmail}`);
+    }
+    const navigationPage = await member.request(`/product/detail/${productId}`);
+    check(navigationPage.text.includes('Back to shop') && navigationPage.text.includes('class="brand-name"'),
+        'customer has a visible brand fallback and explicit back navigation');
+    check((await roles.vendor.client.request('/vendor/products')).text.includes('Back to vendor centre'),
+        'vendor subpages have explicit back navigation');
+
     assert.equal((await member.request('/cart/add', { id: String(productId), qty: '1', back: '/cart' })).status, 302);
     const updatedCart = await member.request('/cart/update', { [`qty[${productId}]`]: '2' }, { headers: { Accept: 'application/json' } });
     const cart = JSON.parse(updatedCart.text);
@@ -366,6 +514,7 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
         line: '123 Verification Street', city: 'Kuala Lumpur', postcode: '50000',
     })).status, 302);
     const checkout = await member.request('/order/checkout');
+    check(checkout.text.includes('class="summary summary-static checkout-summary"'), 'checkout summary scrolls normally rather than sticking');
     const addressId = checkout.text.match(/name="address_id" value="(\d+)"/)?.[1];
     const window = checkout.text.match(/<option value="([^"]+)" data-date="([^"]+)" data-time=/);
     assert.ok(addressId && window);
@@ -383,10 +532,22 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     const detail = await admin.request(`/admin/user/${memberId}`);
     check(detail.text.includes(email) && detail.text.includes('Verification home') && detail.text.includes(order.order_no)
         && detail.text.includes(`/account/photo/${memberId}`) && !detail.text.includes(registered.password_hash), 'member detail shows contact, photo, address and orders without password hash');
+    if (process.argv.includes('--browser')) {
+        console.log('Browser verification ready. Test accounts use the fixture password defined in Client.login.');
+        console.log(JSON.stringify({ base, customer: email, vendor: roles.vendor.username, staff: roles.staff.username, admin: roles.admin.username, productId, vendorProductId: vendorProduct.id }));
+        console.log('Press Enter to finish verification and clean up. This session also expires after five minutes.');
+        await new Promise(resolve => {
+            const expiry = setTimeout(() => { process.stdin.pause(); resolve(); }, 300000);
+            process.stdin.resume();
+            process.stdin.once('data', () => { clearTimeout(expiry); process.stdin.pause(); resolve(); });
+        });
+    }
     assert.equal((await admin.request('/sell/archive', { id: String(productId), back: '/admin/products' })).status, 302);
     check(query('SELECT status FROM products WHERE id = ?', [productId])[0].status === 'archived'
         && (await member.request(`/product/detail/${productId}`)).status === 404
         && (await member.request(`/order/view/${order.order_no}`)).text.includes(updatedName), 'product removal archives it and preserves order details');
+
+    await verifyAccountFlows({ Client, query, check, messages, roles, member, memberId, suffix, temporary, resetLink, php, root, environment, serverOutput: () => serverOutput });
 
     const wrongPassword = await member.request('/account', {
         form: 'password', current_password: 'WrongBasic7!', new_password: 'ChangedBasic8!', confirm_password: 'ChangedBasic8!',
@@ -481,8 +642,8 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     for (const name of productFiles) {
         if (/^[a-f0-9]{16}\.(jpg|png|webp)$/.test(name) && !initialProducts.has(name)) rmSync(path.join(productDirectory, name), { force: true });
     }
-    for (const name of [database, upgradeDatabase]) {
-        assert.match(name, /^econsave_verify_[a-f0-9]{12}(_upgrade)?$/);
+    for (const name of [database, upgradeDatabase, accountUpgradeDatabase]) {
+        assert.match(name, /^econsave_verify_[a-f0-9]{12}(_upgrade|_accounts)?$/);
         query(`DROP DATABASE IF EXISTS \`${name}\``, [], 'script');
     }
     const resolvedTemporary = path.resolve(temporary);

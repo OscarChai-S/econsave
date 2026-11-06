@@ -34,3 +34,12 @@ The parent later reset the browser viewport through the documented capability an
 - A full-page screenshot of `/support` returned the same 5000ms `Page.captureScreenshot` timeout after the restored footer link successfully opened the page.
 - The accessibility state confirmed the FAQ, help-request form and footer destinations. This was a capture failure rather than a failed navigation.
 - Reused the documented viewport-only screenshot workaround successfully, saved `restored-help.jpg`, inspected the image and closed the verification tab.
+
+## Recurrence: Favorites desktop preview
+
+- Date: 2026-11-06.
+- Context: capture the implemented Favorites page after confirming heart toggles, Add to cart, and cart removal in the browser.
+- Symptom: `tab.screenshot({ fullPage: true })` returned `Timed out after 5000ms waiting for CDP command Page.captureScreenshot.`
+- Impact: the full-page preview was not saved; the tab and completed interactions remained usable.
+- Recovery: read the browser troubleshooting and screenshot guidance, then use `tab.screenshot({ fullPage: false })`. Desktop and 390-by-844 mobile viewport JPEG captures succeeded.
+- Prevention: use viewport-only JPEG captures for this connected browser; inspect additional content by scrolling rather than repeatedly requesting unsupported full-page capture.

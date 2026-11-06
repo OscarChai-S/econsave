@@ -58,21 +58,28 @@ function staff_inventory() {
     render('staff/inventory', ['title' => 'Inventory', 'items' => $items]);
 }
 
-// Form post: set the stock of one product.
 function staff_restock() {
     require_role(['staff', 'admin']);
     post_only();
-    $stock = post_str('stock');
-    if (!ctype_digit($stock) || (int)$stock > 99999) {
-        notice('Enter the stock as a whole number (0 to 99,999).', 'error');
+    $quantity = post_str('quantity');
+    $direction = post_str('direction');
+    if (!preg_match('/^[0-9]{1,5}$/D', $quantity) || (int)$quantity < 1
+        || !in_array($direction, ['add', 'remove'], true)) {
+        notice('Choose Add stock or Remove stock and enter a whole-number quantity from 1 to 99,999.', 'error');
         back_to('/staff/inventory');
     }
     $product = product_find((int)post_str('id'));
     if ($product === false) db_fail();
-    if ($product && product_set_stock($product['id'], (int)$stock)) {
-        notice('Stock for "' . $product['name'] . '" is now ' . (int)$stock . '.');
+    if (!$product || !in_array($product['status'], ['live', 'draft'], true)) {
+        notice('This product is not available for inventory adjustments.', 'error');
+        back_to('/staff/inventory');
+    }
+    $change = $direction === 'add' ? (int)$quantity : -(int)$quantity;
+    if (!product_adjust_stock($product['id'], $change)) db_fail();
+    if (db_affected() !== 1) {
+        notice('Stock could not be adjusted. You cannot remove more than is on hand or exceed 99,999 units. Refresh and try again.', 'error');
     } else {
-        notice('Product not found.', 'error');
+        notice(($direction === 'add' ? 'Added ' : 'Removed ') . (int)$quantity . ' units ' . ($direction === 'add' ? 'to ' : 'from ') . '"' . $product['name'] . '".');
     }
     back_to('/staff/inventory');
 }
