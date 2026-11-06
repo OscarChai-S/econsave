@@ -38,8 +38,8 @@ $filters = ['' => 'All', 'customer' => 'Customers', 'vendor' => 'Vendors', 'staf
                                 <tr>
                                     <td>
                                         <div class="user-cell">
-                                            <span class="avatar small" aria-hidden="true"><?= e(initial_of($u['full_name'])) ?></span>
-                                            <div><strong><?= e($u['full_name']) ?></strong><small><?= e($u['email']) ?></small></div>
+                                            <span class="avatar small" aria-hidden="true"><?= profile_visual($u) ?></span>
+                                            <div><strong><a href="<?= BASE_URL ?>/admin/user/<?= (int)$u['id'] ?>"><?= e($u['full_name']) ?></a></strong><small><?= e($u['email']) ?></small></div>
                                         </div>
                                     </td>
                                     <td><span class="pill pill-role"><?= e(role_label($u['role'])) ?></span></td>
@@ -50,6 +50,7 @@ $filters = ['' => 'All', 'customer' => 'Customers', 'vendor' => 'Vendors', 'staf
                                     <td><?= e(fmt_date($u['created_at'])) ?></td>
                                     <td>
                                         <div class="actions">
+                                        <a class="btn-outline" href="<?= BASE_URL ?>/admin/user/<?= (int)$u['id'] ?>">Details<span class="sr"> for <?= e($u['full_name']) ?></span></a>
                                         <?php if ($isMe): ?>
                                             <span class="you-tag">You</span>
                                         <?php else: ?>

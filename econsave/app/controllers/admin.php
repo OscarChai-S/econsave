@@ -97,6 +97,24 @@ function admin_users() {
                            'q' => $q, 'roleFilter' => $roleFilter, 'counts' => $counts]);
 }
 
+function admin_user($id = '') {
+    require_role(['admin']);
+    if (!ctype_digit((string)$id) || (int)$id < 1) {
+        home_not_found();
+        return;
+    }
+    $member = user_find((int)$id);
+    if ($member === false) db_fail();
+    if (!$member) {
+        home_not_found();
+        return;
+    }
+    $addresses = address_list((int)$id);
+    $orders = orders_for_user((int)$id, 5);
+    if ($addresses === false || $orders === false) db_fail();
+    render('admin/user', ['title' => 'User details', 'member' => $member, 'addresses' => $addresses, 'orders' => $orders]);
+}
+
 // Form post: suspend or reactivate an account.
 function admin_user_status() {
     require_role(['admin']);

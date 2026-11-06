@@ -55,3 +55,17 @@
 - Cause: batching six files produced too much output despite the requested response budget.
 - Recovery: split subsequent reads into smaller groups and recover the schema using a dedicated bounded read; use focused searches for frontend integrations and absent feature candidates.
 - Prevention: keep evidence batches under roughly 500 lines and separate complete schema reads from controllers and shared helpers.
+
+## Recurrence: Section 4.3 implementation inventory
+
+- Date: 2026-11-03.
+- Combining the administrator controller, user/account templates and shared helpers produced `Warning: truncated output`, omitting part of the user template and account heading.
+- Recovery: use separate bounded reads of the omitted account and administrator template sections. Keep controller/model reads separate from long shared-helper files.
+
+## Recurrence: manual verification PR preparation
+
+- Date: 2026-11-03.
+- A combined acceptance-harness symbol search, CLI probe, account template and authentication/administrator controller read exceeded the output budget and truncated the account form.
+- Recovered the affected profile and password handlers with a bounded read. Inspected the harness preflight, temporary server configuration and cleanup separately before running it.
+- Keep long harness searches separate from complete templates and controllers when deriving manual steps; inspect the form's labels, constraints and handlers in bounded batches.
+- A later batch combining harness cases and full administrator/recovery templates was also truncated. Recovered the role/session guards and recovery request handler with a smaller dedicated read; kept the subsequent batch within its output budget. Line counts alone are insufficient when individual harness assertions are long.

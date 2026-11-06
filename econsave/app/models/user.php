@@ -48,6 +48,16 @@ function user_update_profile($id, $name, $phone) {
     return db_query('UPDATE users SET full_name = ?, phone = ? WHERE id = ?', 'ssi', [$name, $phone, (int)$id]);
 }
 
+function user_replace_photo($id, $photo) {
+    if (!db_begin()) return [false, null];
+    $rows = db_query('SELECT profile_photo FROM users WHERE id = ? FOR UPDATE', 'i', [(int)$id]);
+    if (!$rows || !db_query('UPDATE users SET profile_photo = ? WHERE id = ?', 'si', [$photo, (int)$id]) || !db_commit()) {
+        db_rollback();
+        return [false, null];
+    }
+    return [true, $rows[0]['profile_photo']];
+}
+
 function user_set_password($id, $hash) {
     return db_query('UPDATE users SET password_hash = ? WHERE id = ?', 'si', [$hash, (int)$id]);
 }

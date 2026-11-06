@@ -1,0 +1,492 @@
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes, createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const php = process.env.ECONSAVE_PHP || (process.platform === 'win32' ? 'C:\\xampp\\php\\php.exe' : 'php');
+const suffix = randomBytes(6).toString('hex');
+const database = `econsave_verify_${suffix}`;
+const upgradeDatabase = `${database}_upgrade`;
+const environment = { ...process.env, ECONSAVE_DB_NAME: database, ECONSAVE_APP_CONFIG: path.join(root, 'app/config/config.php') };
+const messages = [];
+const photoDirectory = path.join(root, 'storage/profile-photos');
+const productDirectory = path.join(root, 'public/uploads/products');
+const photoFiles = new Set();
+const productFiles = new Set();
+const initialPhotos = new Set(existsSync(photoDirectory) ? readdirSync(photoDirectory) : []);
+const initialProducts = new Set(readdirSync(productDirectory));
+let server;
+let smtp;
+let serverOutput = '';
+let passed = 0;
+let base;
+let smtpConnections = 0;
+let smtpCommands = 0;
+
+const runtimeProbe = spawnSync(php, ['-r', 'echo json_encode(["family" => PHP_OS_FAMILY, "sendmail" => get_cfg_var("sendmail_path")]);'], {
+    env: environment, encoding: 'utf8',
+});
+if (runtimeProbe.error) throw runtimeProbe.error;
+assert.equal(runtimeProbe.status, 0, 'PHP runtime is available');
+const runtime = JSON.parse(runtimeProbe.stdout);
+assert.equal(runtime.family, 'Windows', 'This harness requires Windows PHP native SMTP transport');
+assert.equal(runtime.sendmail, false, 'Leave sendmail_path unset/commented out to keep verification on the loopback SMTP capture');
+const temporary = mkdtempSync(path.join(os.tmpdir(), 'econsave-verify-'));
+
+const bridge = `
+require getenv('ECONSAVE_APP_CONFIG');
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+$connection = new mysqli(DB_HOST, DB_USER, DB_PASS);
+$connection->set_charset('utf8mb4');
+$input = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
+if ($input['mode'] === 'script') {
+    $connection->multi_query($input['sql']);
+    do { if ($result = $connection->store_result()) $result->free(); }
+    while ($connection->more_results() && $connection->next_result());
+    echo json_encode(true);
+} else {
+    $connection->select_db(DB_NAME);
+    $statement = $connection->prepare($input['sql']);
+    $parameters = $input['parameters'] ?? [];
+    if ($parameters) {
+        $types = '';
+        foreach ($parameters as $parameter) $types .= is_int($parameter) ? 'i' : (is_float($parameter) ? 'd' : 's');
+        $statement->bind_param($types, ...$parameters);
+    }
+    $statement->execute();
+    $result = $statement->get_result();
+    echo json_encode($result ? $result->fetch_all(MYSQLI_ASSOC) : ['affected' => $statement->affected_rows, 'id' => $statement->insert_id]);
+}
+`;
+
+function query(sql, parameters = [], mode = 'query') {
+    const result = spawnSync(php, ['-r', bridge], {
+        env: environment, input: JSON.stringify({ sql, parameters, mode }), encoding: 'utf8',
+    });
+    if (result.error) throw result.error;
+    if (result.status !== 0) throw new Error(`Verification database operation failed: ${result.stderr}`);
+    return JSON.parse(result.stdout);
+}
+
+function check(condition, label) {
+    assert.ok(condition, label);
+    passed++;
+    console.log(`PASS ${label}`);
+}
+
+async function listen(service) {
+    await new Promise((resolve, reject) => {
+        service.once('error', reject);
+        service.listen(0, '127.0.0.1', resolve);
+    });
+    return service.address().port;
+}
+
+async function close(service) {
+    if (service?.listening) await new Promise(resolve => service.close(resolve));
+}
+
+class Client {
+    cookie = '';
+    csrf = '';
+
+    async request(route, data, options = {}) {
+        const headers = { ...options.headers };
+        if (this.cookie) headers.Cookie = this.cookie;
+        let body;
+        if (data instanceof FormData) {
+            body = data;
+        } else if (data !== undefined) {
+            body = new URLSearchParams({ csrf: this.csrf, ...data });
+        }
+        const response = await fetch(base + route, {
+            method: data === undefined ? 'GET' : 'POST', body, headers, redirect: 'manual',
+            signal: AbortSignal.timeout(15000),
+        });
+        for (const cookie of response.headers.getSetCookie()) {
+            if (cookie.startsWith('PHPSESSID=')) this.cookie = cookie.split(';')[0];
+        }
+        const bytes = Buffer.from(await response.arrayBuffer());
+        const text = bytes.toString('utf8');
+        const token = text.match(/name="csrf" value="([a-f0-9]+)"/);
+        if (token) this.csrf = token[1];
+        return { status: response.status, headers: response.headers, bytes, text };
+    }
+
+    async login(email, password = 'VerifyBasic7!') {
+        await this.request('/auth/login');
+        return this.request('/auth/login', { email, password });
+    }
+
+    async photo(bytes, name = 'photo.png', extra = {}) {
+        const form = new FormData();
+        form.set('csrf', this.csrf);
+        form.set('form', 'photo');
+        form.set('photo_action', 'upload');
+        form.set('profile_photo', new Blob([bytes], { type: 'image/png' }), name);
+        for (const [key, value] of Object.entries(extra)) form.set(key, value);
+        return this.request('/account', form);
+    }
+}
+
+async function resetLink(client, token) {
+    const entry = await client.request(`/auth/reset?token=${token}`);
+    assert.equal(entry.status, 302);
+    assert.ok(entry.headers.get('location').endsWith('/auth/reset'));
+    return client.request('/auth/reset');
+}
+
+try {
+    const schema = readFileSync(path.join(root, 'database/setup/econsave.sql'), 'utf8');
+    query(schema.replaceAll('econsave_db', database), [], 'script');
+    const previous = schema.replace(/^\s*profile_photo\s+VARCHAR\(80\)\s+NULL,\r?\n/m, '');
+    assert.notEqual(previous, schema);
+    query(previous.replaceAll('econsave_db', upgradeDatabase), [], 'script');
+    query(readFileSync(path.join(root, 'database/migrations/007_add_profile_photo.sql'), 'utf8')
+        .replaceAll('econsave_db', upgradeDatabase), [], 'script');
+    const freshTable = query(`SHOW CREATE TABLE ${database}.users`)[0]['Create Table'];
+    const upgradedTable = query(`SHOW CREATE TABLE ${upgradeDatabase}.users`)[0]['Create Table'];
+    check(freshTable === upgradedTable, 'migration 007 matches the fresh-install users schema');
+
+    smtp = net.createServer(socket => {
+        smtpConnections++;
+        socket.write('220 Econsave local verification SMTP\r\n');
+        let buffer = '';
+        let collecting = false;
+        let message = [];
+        socket.on('data', chunk => {
+            buffer += chunk.toString('utf8');
+            while (buffer.includes('\r\n')) {
+                const boundary = buffer.indexOf('\r\n');
+                const line = buffer.slice(0, boundary);
+                buffer = buffer.slice(boundary + 2);
+                if (collecting) {
+                    if (line === '.') {
+                        messages.push(message.join('\n'));
+                        collecting = false;
+                        message = [];
+                        socket.write('250 Captured locally\r\n');
+                    } else {
+                        message.push(line.startsWith('..') ? line.slice(1) : line);
+                    }
+                } else if (/^DATA$/i.test(line)) {
+                    smtpCommands++;
+                    collecting = true;
+                    socket.write('354 End with a dot\r\n');
+                } else if (/^QUIT$/i.test(line)) {
+                    smtpCommands++;
+                    socket.end('221 Closing\r\n');
+                } else {
+                    smtpCommands++;
+                    socket.write('250 OK\r\n');
+                }
+            }
+        });
+        socket.on('error', () => {});
+    });
+    const smtpPort = await listen(smtp);
+    const portReservation = net.createServer();
+    const webPort = await listen(portReservation);
+    await close(portReservation);
+    base = `http://127.0.0.1:${webPort}/econsave`;
+    Object.assign(environment, {
+        ECONSAVE_RESET_MAIL_ENABLED: '1', ECONSAVE_MAIL_FROM: 'verify-sender@example.test', ECONSAVE_PUBLIC_URL: base,
+        ECONSAVE_PUBLIC_DIR: path.join(root, 'public'), TMP: temporary, TEMP: temporary,
+    });
+    const router = path.join(temporary, 'router.php');
+    writeFileSync(router, `<?php
+$requestPath = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+if ($requestPath !== '/econsave' && !str_starts_with($requestPath, '/econsave/')) { http_response_code(404); exit; }
+$_GET['url'] = trim(substr($requestPath, strlen('/econsave')), '/');
+require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
+`);
+    const mailOptions = ['-d', 'SMTP=127.0.0.1', '-d', `smtp_port=${smtpPort}`];
+    server = spawn(php, [...mailOptions, '-d', `session.save_path=${temporary}`, '-d', `upload_tmp_dir=${temporary}`,
+        '-S', `127.0.0.1:${webPort}`, router], { env: environment, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    server.stdout.on('data', chunk => { serverOutput += chunk; });
+    server.stderr.on('data', chunk => { serverOutput += chunk; });
+    server.on('error', error => { serverOutput += error.message; });
+    const anonymous = new Client();
+    let ready = false;
+    for (let attempt = 0; attempt < 40; attempt++) {
+        try {
+            ready = (await anonymous.request('/auth/login')).status === 200;
+            if (ready) break;
+        } catch {}
+        await delay(100);
+    }
+    assert.ok(ready, 'Temporary PHP server starts');
+    const mailProbe = await new Promise((resolve, reject) => {
+        const child = spawn(php, [...mailOptions, path.join(root, 'scripts/check-reset-mail.php'), 'verify-probe@example.test'], {
+            env: environment, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+        });
+        let stdout = '';
+        let stderr = '';
+        child.stdout.on('data', chunk => { stdout += chunk; });
+        child.stderr.on('data', chunk => { stderr += chunk; });
+        child.once('error', reject);
+        child.once('exit', status => resolve({ status, stdout, stderr }));
+    });
+    check(mailProbe.status === 0 && mailProbe.stdout.includes('PHP mail accepted')
+        && messages.length === 1 && messages[0].includes('configuration probe')
+        && Number(query('SELECT COUNT(*) AS count FROM password_reset_tokens')[0].count) === 0,
+    'CLI mail probe reaches local capture without creating a reset token');
+    messages.length = 0;
+    check((await anonymous.request('/admin/users')).status === 302, 'anonymous administrator access requires login');
+
+    const email = `member-${suffix}@example.test`;
+    const member = new Client();
+    await member.request('/auth/register');
+    const registration = await member.request('/auth/register', {
+        account_type: 'customer', full_name: 'Verification Member', email, phone: '0123456789',
+        password: 'VerifyBasic7!', confirm_password: 'VerifyBasic7!',
+    });
+    check(registration.status === 302, 'member registration succeeds');
+    const registered = query('SELECT * FROM users WHERE email = ?', [email])[0];
+    const memberId = Number(registered.id);
+    check(registered.role === 'customer' && registered.password_hash !== 'VerifyBasic7!'
+        && /^\$2[aby]\$/.test(registered.password_hash), 'member passwords are hashed and role is Customer');
+    check((await member.login(email)).status === 302, 'member can log in');
+    await member.request('/account');
+
+    const roles = {};
+    for (const role of ['admin', 'staff', 'vendor', 'customer']) {
+        const fixtureEmail = `${role}-${suffix}@example.test`;
+        const fixture = query(`INSERT INTO users (full_name,email,phone,password_hash,role,status,store_name,business_reg_no)
+            SELECT ?,?,'0123456789',password_hash,?,'active',?,? FROM users WHERE id = ?`,
+        [`Verification ${role}`, fixtureEmail, role, role === 'vendor' ? 'Verification Store' : null,
+            role === 'vendor' ? '123456789012' : null, memberId]);
+        const client = new Client();
+        assert.equal((await client.login(fixtureEmail)).status, 302);
+        await client.request('/account');
+        roles[role] = { id: Number(fixture.id), client, email: fixtureEmail };
+    }
+    const admin = roles.admin.client;
+    for (const [role, client] of [['member', member], ['staff', roles.staff.client], ['vendor', roles.vendor.client]]) {
+        check((await client.request(`/admin/user/${memberId}`)).status === 403, `${role} cannot view administrator member details`);
+    }
+    check((await admin.request('/admin/user/999999999')).status === 404
+        && (await admin.request('/admin/user/invalid')).status === 404, 'missing and invalid member IDs return 404');
+    const search = await admin.request(`/admin/users?q=${encodeURIComponent(email)}&role=customer`);
+    check(search.text.includes(`/admin/user/${memberId}`) && search.text.includes(email), 'administrator can search members and navigate to details');
+    const hostileSearch = await admin.request("/admin/users?q=%27%20OR%201%3D1%20--");
+    check(hostileSearch.status === 200 && hostileSearch.text.includes('No one matches'), 'member search treats SQL syntax as text');
+
+    const invalidProfile = await member.request('/account', { form: 'profile', full_name: '1', phone: 'bad' });
+    check(invalidProfile.status === 200 && invalidProfile.text.includes('Enter your full name'), 'profile validation rejects invalid fields');
+    check((await member.request('/account', { form: 'profile', full_name: 'Updated Member', phone: '0123456789' })).status === 302
+        && query('SELECT full_name FROM users WHERE id = ?', [memberId])[0].full_name === 'Updated Member', 'member profile updates persist');
+    check((await member.request('/account', { form: 'photo', photo_action: 'upload' })).text.includes('Choose a photo'), 'photo upload requires a file');
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64');
+    check((await member.photo(Buffer.from('<?php echo "invalid"; ?>'), 'fake.png')).text.includes('Use a JPG'), 'disguised executable upload is rejected');
+    check((await member.photo(Buffer.alloc(2 * 1024 * 1024 + 1), 'large.png')).text.includes('2 MB'), 'oversized profile photo is rejected');
+    const wide = Buffer.from(png);
+    wide.writeUInt32BE(5000, 16);
+    check((await member.photo(wide)).text.includes('4,096 pixels'), 'oversized image dimensions are rejected');
+    check((await member.photo(png, 'untrusted.php')).status === 302, 'valid photo with untrusted original filename is stored safely');
+    let photo = query('SELECT profile_photo FROM users WHERE id = ?', [memberId])[0].profile_photo;
+    photoFiles.add(photo);
+    check(/^[a-f0-9]{32}\.png$/.test(photo) && existsSync(path.join(photoDirectory, photo)), 'profile photo uses a generated private filename');
+    const ownPhoto = await member.request(`/account/photo/${memberId}`);
+    check(ownPhoto.status === 200 && ownPhoto.bytes.equals(png)
+        && ownPhoto.headers.get('content-type') === 'image/png'
+        && ownPhoto.headers.get('x-content-type-options') === 'nosniff'
+        && ownPhoto.headers.get('cache-control') === 'private, no-store', 'owner receives photo with safe image headers');
+    check((await roles.customer.client.request(`/account/photo/${memberId}`)).status === 404
+        && (await roles.staff.client.request(`/account/photo/${memberId}`)).status === 404
+        && (await anonymous.request(`/account/photo/${memberId}`)).status === 302, 'other members, staff and guests cannot read private photos');
+    check((await admin.request(`/account/photo/${memberId}`)).bytes.equals(png), 'administrator can view member photo');
+    check((await member.request('/account')).text.includes(`/account/photo/${memberId}`)
+        && (await admin.request('/admin/users')).text.includes(`/account/photo/${memberId}`), 'account and administrator avatars display uploaded photo');
+    const beforeRejected = new Set(readdirSync(photoDirectory));
+    query(`CREATE TRIGGER verify_photo_failure BEFORE UPDATE ON users FOR EACH ROW
+        BEGIN IF NOT (NEW.profile_photo <=> OLD.profile_photo) THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Verification rejection'; END IF; END`);
+    try {
+        const failedSave = await member.photo(png);
+        check(failedSave.text.includes('previous photo has been kept')
+            && query('SELECT profile_photo FROM users WHERE id = ?', [memberId])[0].profile_photo === photo
+            && existsSync(path.join(photoDirectory, photo))
+            && readdirSync(photoDirectory).every(name => beforeRejected.has(name)), 'failed database save preserves old photo and deletes new upload');
+    } finally {
+        query('DROP TRIGGER verify_photo_failure');
+    }
+    const previousPhoto = photo;
+    assert.equal((await member.photo(png, 'replacement.png', { id: String(roles.admin.id) })).status, 302);
+    photo = query('SELECT profile_photo FROM users WHERE id = ?', [memberId])[0].profile_photo;
+    photoFiles.add(photo);
+    check(photo !== previousPhoto && !existsSync(path.join(photoDirectory, previousPhoto))
+        && query('SELECT profile_photo FROM users WHERE id = ?', [roles.admin.id])[0].profile_photo === null,
+    'photo replacement deletes old file and ignores another user ID');
+    check((await member.photo(png, 'csrf.png', { csrf: 'invalid' })).status === 403
+        && query('SELECT profile_photo FROM users WHERE id = ?', [memberId])[0].profile_photo === photo, 'photo changes require CSRF protection');
+    check((await member.request('/account', { form: 'photo', photo_action: 'remove' })).status === 302
+        && query('SELECT profile_photo FROM users WHERE id = ?', [memberId])[0].profile_photo === null
+        && !existsSync(path.join(photoDirectory, photo)), 'photo removal clears reference and deletes the file');
+    assert.equal((await member.photo(png)).status, 302);
+    photoFiles.add(query('SELECT profile_photo FROM users WHERE id = ?', [memberId])[0].profile_photo);
+
+    const productName = `Verification produce ${suffix}`;
+    const productForm = new FormData();
+    for (const [key, value] of Object.entries({
+        csrf: admin.csrf, name: productName, category_id: '1', price: '3.50', unit: 'each',
+        stock: '10', description: 'Verification product', action: 'publish',
+    })) productForm.set(key, value);
+    productForm.set('photo', new Blob([png], { type: 'image/png' }), 'product.png');
+    check((await admin.request('/sell', productForm)).status === 302, 'administrator can create a product with a photo');
+    const product = query('SELECT * FROM products WHERE name = ?', [productName])[0];
+    assert.ok(product);
+    const productId = Number(product.id);
+    productFiles.add(product.image);
+    check(existsSync(path.join(productDirectory, product.image)), 'product photo is saved');
+    const updatedName = `Updated produce ${suffix}`;
+    check((await admin.request(`/sell/edit/${productId}`, {
+        name: updatedName, category_id: '1', price: '4.25', unit: 'each', stock: '9',
+        description: 'Updated verification product', action: 'publish',
+    })).status === 302, 'administrator can update product details');
+    check((await admin.request(`/admin/products?q=${suffix}`)).text.includes(updatedName)
+        && (await member.request(`/shop?q=${suffix}`)).text.includes(updatedName)
+        && (await member.request(`/product/detail/${productId}`)).text.includes(updatedName), 'product listing, details and basic searching work');
+    check((await member.request(`/sell/edit/${productId}`)).status === 403
+        && (await roles.vendor.client.request(`/sell/edit/${productId}`)).status === 404, 'product administration and vendor ownership stay protected');
+    check((await roles.staff.client.request('/staff')).status === 200
+        && (await roles.vendor.client.request('/vendor')).status === 200, 'existing staff and vendor dashboards remain accessible');
+
+    assert.equal((await member.request('/cart/add', { id: String(productId), qty: '1', back: '/cart' })).status, 302);
+    const updatedCart = await member.request('/cart/update', { [`qty[${productId}]`]: '2' }, { headers: { Accept: 'application/json' } });
+    const cart = JSON.parse(updatedCart.text);
+    check(cart.count === 2 && cart.subtotal === 8.5, 'cart add and quantity updates calculate totals');
+    assert.equal((await member.request('/account/address_save', {
+        id: '0', label: 'Verification home', recipient: 'Updated Member', phone: '0123456789',
+        line: '123 Verification Street', city: 'Kuala Lumpur', postcode: '50000',
+    })).status, 302);
+    const checkout = await member.request('/order/checkout');
+    const addressId = checkout.text.match(/name="address_id" value="(\d+)"/)?.[1];
+    const window = checkout.text.match(/<option value="([^"]+)" data-date="([^"]+)" data-time=/);
+    assert.ok(addressId && window);
+    const placed = await member.request('/order/checkout', { address_id: addressId, date: window[2], slot: window[1], payment: 'cod' });
+    check(placed.status === 302 && placed.headers.get('location').includes('/order/view/'), 'checkout creates an order without real payment');
+    const order = query('SELECT * FROM orders WHERE user_id = ?', [memberId])[0];
+    check(Number(order.total) === 13.5
+        && Number(query('SELECT stock FROM products WHERE id = ?', [productId])[0].stock) === 7
+        && (await member.request('/cart')).text.includes('Your cart is empty'), 'order saves correct totals, reduces stock and empties cart');
+    check((await member.request('/order/history')).text.includes(order.order_no)
+        && (await member.request(`/order/view/${order.order_no}`)).text.includes(updatedName), 'member can view order history and details');
+    check((await roles.customer.client.request(`/order/view/${order.order_no}`)).status === 404, 'members cannot view another member order');
+    check((await admin.request('/admin/orders')).text.includes(order.order_no)
+        && (await admin.request(`/order/view/${order.order_no}`)).text.includes(updatedName), 'administrator can list and inspect orders');
+    const detail = await admin.request(`/admin/user/${memberId}`);
+    check(detail.text.includes(email) && detail.text.includes('Verification home') && detail.text.includes(order.order_no)
+        && detail.text.includes(`/account/photo/${memberId}`) && !detail.text.includes(registered.password_hash), 'member detail shows contact, photo, address and orders without password hash');
+    assert.equal((await admin.request('/sell/archive', { id: String(productId), back: '/admin/products' })).status, 302);
+    check(query('SELECT status FROM products WHERE id = ?', [productId])[0].status === 'archived'
+        && (await member.request(`/product/detail/${productId}`)).status === 404
+        && (await member.request(`/order/view/${order.order_no}`)).text.includes(updatedName), 'product removal archives it and preserves order details');
+
+    const wrongPassword = await member.request('/account', {
+        form: 'password', current_password: 'WrongBasic7!', new_password: 'ChangedBasic8!', confirm_password: 'ChangedBasic8!',
+    });
+    check(wrongPassword.text.includes('not your current password'), 'password update verifies the current password');
+    assert.equal((await member.request('/account', {
+        form: 'password', current_password: 'VerifyBasic7!', new_password: 'ChangedBasic8!', confirm_password: 'ChangedBasic8!',
+    })).status, 302);
+    const oldPasswordClient = new Client();
+    check((await oldPasswordClient.login(email)).status === 200
+        && (await oldPasswordClient.login(email, 'ChangedBasic8!')).status === 302, 'updated password replaces the old login password');
+    const recovery = new Client();
+    await recovery.request('/auth/forgot');
+    const requestedReset = await recovery.request('/auth/forgot', { email });
+    assert.equal(requestedReset.status, 200);
+    const configurationProbe = spawnSync(php, [path.join(root, 'scripts/check-reset-mail.php')], { env: environment, encoding: 'utf8' });
+    check(configurationProbe.status === 0, 'reset configuration probe succeeds');
+    check(requestedReset.text.includes('If an eligible account matches'),
+        `reset request is accepted (unavailable: ${requestedReset.text.includes('currently unavailable')}; email error: ${requestedReset.text.includes('Enter the email')}; database error: ${requestedReset.text.includes('recovery is unavailable')}; throttle: ${requestedReset.text.includes('Too many requests')})`);
+    const requestedToken = query('SELECT user_id, used_at FROM password_reset_tokens ORDER BY id DESC LIMIT 1')[0];
+    check(Number(requestedToken?.user_id) === memberId,
+        `reset token belongs to the fixture member (assigned: ${requestedToken?.user_id !== null}; consumed: ${requestedToken?.used_at !== null})`);
+    check(messages.length === 1 && messages[0].includes('Reset your Econsave password'),
+        `native PHP mail delivers reset message into local SMTP capture (messages: ${messages.length}; connections: ${smtpConnections}; commands: ${smtpCommands})`);
+    const capturedToken = messages[0].match(/token=([a-f0-9]{64})/)?.[1];
+    assert.ok(capturedToken);
+    const storedToken = query('SELECT token_hash, TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(), expires_at) AS minutes FROM password_reset_tokens WHERE user_id = ?', [memberId])[0];
+    check(storedToken.token_hash === createHash('sha256').update(capturedToken).digest('hex')
+        && storedToken.token_hash !== capturedToken && Number(storedToken.minutes) >= 29, 'reset token is hashed and expires after 30 minutes');
+    query('UPDATE password_reset_tokens SET expires_at = UTC_TIMESTAMP() - INTERVAL 1 SECOND WHERE user_id = ?', [memberId]);
+    const resetClient = new Client();
+    check((await resetLink(resetClient, capturedToken)).text.includes('expired or has already been used'), 'expired reset link is rejected');
+    await recovery.request('/auth/forgot', { email });
+    const liveToken = messages.at(-1).match(/token=([a-f0-9]{64})/)[1];
+    await recovery.request('/auth/forgot', { email });
+    const otherToken = messages.at(-1).match(/token=([a-f0-9]{64})/)[1];
+    const resetPage = await resetLink(resetClient, liveToken);
+    check(resetPage.headers.get('referrer-policy') === 'no-referrer'
+        && resetPage.text.includes('Save new password'), 'valid reset link moves token into session and suppresses referrers');
+    const weakPassword = await resetClient.request('/auth/reset', { password: 'weak', confirm_password: 'weak' });
+    check(weakPassword.status === 200 && weakPassword.text.includes('upper-case'), 'reset validates password strength');
+    check((await resetClient.request('/auth/reset', { csrf: 'bad', password: 'RecoveredBasic9!', confirm_password: 'RecoveredBasic9!' })).status === 403, 'password reset requires CSRF protection');
+    const completed = await resetClient.request('/auth/reset', { password: 'RecoveredBasic9!', confirm_password: 'RecoveredBasic9!' });
+    check(completed.status === 302 && completed.headers.get('location').endsWith('/auth/login'), 'captured reset link changes the password');
+    check((await member.request('/account')).status === 302
+        && (await oldPasswordClient.request('/account')).status === 302, 'reset invalidates previously authenticated sessions');
+    check((await resetLink(new Client(), liveToken)).text.includes('expired or has already been used')
+        && (await resetLink(new Client(), otherToken)).text.includes('expired or has already been used'), 'reset is single-use and invalidates other account links');
+    const newLogin = new Client();
+    check((await newLogin.login(email, 'ChangedBasic8!')).status === 200
+        && (await newLogin.login(email, 'RecoveredBasic9!')).status === 302, 'only the recovered password can log in');
+    check((await newLogin.request('/auth/logout')).status === 302
+        && (await newLogin.request('/account')).status === 302, 'logout clears authenticated access');
+
+    query('DELETE FROM password_reset_tokens');
+    const sentBeforeUnknown = messages.length;
+    const unknown = await recovery.request('/auth/forgot', { email: `unknown-${suffix}@example.test` });
+    query("UPDATE users SET status = 'suspended' WHERE id = ?", [roles.customer.id]);
+    const suspended = await recovery.request('/auth/forgot', { email: roles.customer.email });
+    check(unknown.text.includes('If an eligible account matches') && suspended.text.includes('If an eligible account matches')
+        && messages.length === sentBeforeUnknown, 'unknown and suspended accounts get generic response without mail');
+    for (let count = 0; count < 3; count++) await recovery.request('/auth/forgot', { email: `absent-${count}-${suffix}@example.test` });
+    check((await recovery.request('/auth/forgot', { email })).text.includes('Too many requests'), 'recovery throttles the sixth hourly request');
+    query('DELETE FROM password_reset_tokens');
+    await close(smtp);
+    const failedDelivery = await recovery.request('/auth/forgot', { email });
+    check(failedDelivery.text.includes('If an eligible account matches')
+        && query('SELECT used_at FROM password_reset_tokens WHERE user_id = ?', [memberId])[0].used_at !== null
+        && serverOutput.includes('PHP mail did not accept a message'), 'failed mail transport invalidates link and records a generic diagnostic');
+    const disabled = spawnSync(php, [path.join(root, 'scripts/check-reset-mail.php')], {
+        env: { ...environment, ECONSAVE_RESET_MAIL_ENABLED: '0' }, encoding: 'utf8',
+    });
+    check(disabled.status === 1 && disabled.stderr.includes('ECONSAVE_RESET_MAIL_ENABLED'), 'CLI probe explains disabled reset configuration');
+    const insecure = spawnSync(php, [path.join(root, 'scripts/check-reset-mail.php')], {
+        env: { ...environment, ECONSAVE_PUBLIC_URL: 'http://example.test/econsave' }, encoding: 'utf8',
+    });
+    check(insecure.status === 1 && insecure.stderr.includes('HTTPS'), 'reset configuration rejects insecure public origins');
+    const unexpectedErrors = serverOutput.split(/\r?\n/).filter(line => /Fatal error|Warning:|Parse error|Deprecated:/.test(line));
+    check(unexpectedErrors.length === 0, 'application routes produce no unexpected PHP errors');
+    console.log(`Verified ${passed} basic-module checks using isolated MySQL data and loopback SMTP; no external email was sent.`);
+} finally {
+    if (server && server.exitCode === null) {
+        await new Promise(resolve => {
+            server.once('exit', resolve);
+            server.kill();
+        });
+    }
+    await close(smtp);
+    for (const name of photoFiles) {
+        if (/^[a-f0-9]{32}\.(jpg|png|webp)$/.test(name) && !initialPhotos.has(name)) rmSync(path.join(photoDirectory, name), { force: true });
+    }
+    for (const name of productFiles) {
+        if (/^[a-f0-9]{16}\.(jpg|png|webp)$/.test(name) && !initialProducts.has(name)) rmSync(path.join(productDirectory, name), { force: true });
+    }
+    for (const name of [database, upgradeDatabase]) {
+        assert.match(name, /^econsave_verify_[a-f0-9]{12}(_upgrade)?$/);
+        query(`DROP DATABASE IF EXISTS \`${name}\``, [], 'script');
+    }
+    const resolvedTemporary = path.resolve(temporary);
+    assert.ok(resolvedTemporary.startsWith(path.resolve(os.tmpdir()) + path.sep)
+        && path.basename(resolvedTemporary).startsWith('econsave-verify-'));
+    rmSync(resolvedTemporary, { recursive: true, force: true });
+}
