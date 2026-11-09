@@ -13,12 +13,19 @@
         <div class="detail">
             <div class="detail-img"><?= product_visual($product) ?></div>
             <div>
-                <h1><?= e($product['name']) ?></h1>
+                <div class="detail-heading">
+                    <h1><?= e($product['name']) ?></h1>
+                    <?php if (can_buy($_SESSION['user']['role'] ?? 'customer')): ?>
+                        <?php $favoriteProduct = $product; require APP_PATH . '/views/partials/favorite_form.php'; ?>
+                    <?php endif; ?>
+                </div>
                 <p class="price"><?= money($product['price']) ?> <small><?= e($product['unit']) ?></small></p>
                 <p class="seller">Sold by <strong><?= e($product['vendor_store'] ?: 'Econsave') ?></strong></p>
                 <?php if ($product['description'] !== ''): ?><p><?= nl2br(e($product['description'])) ?></p><?php endif; ?>
 
-                <?php if ((int)$product['stock'] < 1): ?>
+                <?php if (!can_buy($_SESSION['user']['role'] ?? 'customer')): ?>
+                    <p class="hint">Purchasing is available to customer accounts.</p>
+                <?php elseif ((int)$product['stock'] < 1): ?>
                     <p class="few">Out of stock for now.</p>
                 <?php else: ?>
                     <p class="<?= (int)$product['stock'] <= 5 ? 'few' : 'instock' ?>"><?= (int)$product['stock'] <= 5 ? 'Only ' . (int)$product['stock'] . ' left' : 'In stock' ?></p>
@@ -27,8 +34,9 @@
                         <input type="hidden" name="back" value="<?= e(current_path()) ?>">
                         <input type="hidden" name="id" value="<?= (int)$product['id'] ?>">
                         <label class="sr" for="qty">Quantity</label>
-                        <input class="qty-input" type="number" id="qty" name="qty" value="1" min="1" max="<?= min(99, (int)$product['stock']) ?>">
+                        <input class="qty-input" type="number" id="qty" name="qty" value="1" min="1" step="1" inputmode="numeric" max="<?= min(99, (int)$product['stock']) ?>" required data-quantity aria-describedby="qty-error">
                         <button class="btn" type="submit">Add to cart</button>
+                        <p class="field-error quantity-error" id="qty-error" aria-live="polite"></p>
                     </form>
                 <?php endif; ?>
             </div>

@@ -26,7 +26,7 @@ Move **econsave** folder to `C:\xampp\htdocs\econsave`
 | `econsave/database/seeds/`      | Optional demo accounts and test data             |
 | `econsave/database/migrations/` | Numbered updates for existing databases          |
 
-If you already have a database, use only the migrations it needs. The current setup file already includes migrations `001` through `007`; do not import them after a fresh setup.
+If you already have a database, use only the migrations it needs. The current setup file already includes migrations `001` through `010`; do not import them after a fresh setup.
 
 See the [database instructions](econsave/database/README.md) for migration prerequisites and future updates.
 
@@ -35,6 +35,10 @@ See the [Section 4.3 checklist and verification](econsave/docs/basic-modules.md)
 Use the [detailed manual verification cases](econsave/docs/manual-verification.md) to review installation, profile photos, member administration, password recovery and the product/cart/order flows. The guide includes prerequisites, expected results and a results log.
 
 # Storefront and account recovery
+
+Public registration creates customers only. Customers log in with a username or customer email; vendors, staff and administrators use usernames only. A signed-in customer can apply for a separate vendor account, which an administrator provisions after review. Staff/admin accounts are created internally. Generated credentials expire after 24 hours and require a first-login password change. See [account setup, recovery and demonstration](econsave/docs/account-system.md).
+
+For an existing installation through `009`, run `C:\xampp\php\php.exe econsave/scripts/upgrade-accounts.php` for preflight, then add `--apply` to back up the database/photos and apply `010`. Existing accounts receive `user_<ID>` usernames with their passwords and relationships preserved. Fresh demo seeds use `demo_customer`, `demo_vendor`, `demo_staff` and `demo_admin`. Configure the owner administrator ID and owner-controlled recovery address explicitly when those recovery paths are needed.
 
 For an existing database with migrations `001`–`004`, apply `005_add_support_and_password_recovery.sql`, `006_add_product_information.sql` and `007_add_profile_photo.sql` in order. Apply `007` once only when `users.profile_photo` is absent. These preserve existing accounts, products and orders.
 
@@ -50,7 +54,17 @@ Administrators can search/filter **Admin console → Users**, then select a name
 
 The document root must point to `econsave/public`, with `/econsave` routed to `public/index.php?url=...` for non-file paths. Moving the whole application into `htdocs` without this mapping is insufficient and exposes private application directories. Database connection defaults remain XAMPP-compatible; deployments and isolated checks can override `ECONSAVE_DB_HOST`, `ECONSAVE_DB_NAME`, `ECONSAVE_DB_USER` and `ECONSAVE_DB_PASS`.
 
+Keep the stylesheet's `@charset "UTF-8";` declaration first and use CSS Unicode escapes for generated icons. Run `node econsave/scripts/verify-stylesheet-encoding.mjs` to check arrows, checkmarks and warnings under both UTF-8 and Windows-1252 decoding. For a browser reproduction, run the same command with `--serve` and open the printed loopback URL; its page deliberately uses Windows-1252 while loading the real stylesheet.
+
 Existing sessions created before password-fingerprint checks were introduced need to log in again after this upgrade.
+
+Customer carts are saved to their account after every change and restored when they log in again, including from another browser. Guest items merge into the saved cart at login, up to 99 of each product. Apply `database/migrations/008_add_persistent_carts.sql` to existing databases before using this feature; it is safe to repeat. Existing signed-in session carts are saved on their next request. Logout hides the account cart while retaining its saved items. Prices and stock are checked again when the cart is viewed and at checkout; saving a cart does not hold inventory. A successful order clears the saved cart in the same transaction as the order and stock changes.
+
+Run `node econsave/scripts/verify-cart-persistence.mjs` for isolated HTTP/database checks of saved carts, logout/login, account isolation, guest merging, existing sessions and checkout rollback.
+
+Use the heart on a product or cart item to add it to **Favorites**; a filled heart means it is already a favorite. Tap again to remove it. Open the heart in the navigation or cart to browse the same Favorites list and add products to the cart when ready. Favorites have no quantity and do not change cart quantities or reserve stock. Adding a favorite to the cart keeps it in Favorites. Unavailable products remain visible in Favorites and can still be removed.
+
+Apply `database/migrations/009_add_favorites.sql` before deploying Favorites to an existing database; it is safe to repeat. Customer favorites are saved to the account and restored across browsers. Guest favorites stay in their session and merge into their customer account on login. Logging out hides the account's favorites. Run `node econsave/scripts/verify-favorites.mjs` for isolated migration, HTTP, account-isolation and cart-independence checks.
 
 At checkout, choose a delivery date using the calendar, then choose one of the available times for that day. Changing the date clears the previous time selection. Delivery windows close one hour before their start and do not represent a capacity reservation. Connect an actual fulfilment-capacity service before advertising guaranteed slots or coverage.
 

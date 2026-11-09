@@ -2,10 +2,12 @@
 $steps = ['pending' => 'Placed', 'packing' => 'Packing', 'shipped' => 'On the way', 'delivered' => 'Delivered'];
 $keys = array_keys($steps);
 $current = array_search($order['status'], $keys, true);
+$orderRole = $_SESSION['user']['role'];
+$orderListPath = $orderRole === 'staff' ? '/staff/orders' : ($orderRole === 'admin' ? '/admin/orders' : '/order/history');
 ?>
 <section class="page-head">
     <div class="wrap">
-        <nav class="crumbs" aria-label="Breadcrumb"><a href="<?= BASE_URL ?>/order/history">My orders</a> / <span><?= e($order['order_no']) ?></span></nav>
+        <nav class="crumbs" aria-label="Breadcrumb"><a href="<?= BASE_URL . e($orderListPath) ?>"><?= can_buy($orderRole) ? 'My orders' : 'Orders' ?></a> / <span><?= e($order['order_no']) ?></span></nav>
         <h1>Order <?= e($order['order_no']) ?></h1>
         <p class="lead">Placed on <?= e(fmt_date($order['created_at'])) ?> · <span class="pill pill-<?= e($order['status']) ?>"><?= e(status_label($order['status'])) ?></span></p>
     </div>

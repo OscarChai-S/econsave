@@ -34,3 +34,10 @@ Document and validate this mapping as part of first-time setup. Keep application
 - A read-only check of the README's expected `htdocs` application directory failed with `Cannot find path ... because it does not exist.`
 - The active browser nevertheless shows the application under its expected localhost mount; absence of the physical `htdocs` directory does not establish that routing is broken.
 - Use the existing application's HTTP response and Apache alias configuration to identify the served checkout. Do not assume the README's copy-based setup or create a second installation for verification.
+
+## Recurrence during shop price-filter verification
+
+- Date: 2026-11-06.
+- A read-only check of the README's expected `htdocs` application directory again returned `Cannot find path ... because it does not exist.`
+- The active shop page and a direct HTTP request for the updated stylesheet both succeeded. The stylesheet response included the new price-filter selectors, confirming that the running application serves the checkout's changes without that physical directory.
+- No directory copy, routing change, service restart or alternate installation was needed. Prefer the established HTTP mount over checking the README's legacy physical location.

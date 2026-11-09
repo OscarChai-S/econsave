@@ -33,16 +33,10 @@ $action = BASE_URL . ($editing ? '/sell/edit/' . (int)$product['id'] : '/sell');
                     <p class="field-error"><?= err_text($errors, 'name') ?></p>
                 </div>
 
-                <?php if ($myRole !== 'vendor'): ?>
+                <?php if ($myRole === 'admin'): ?>
                     <div class="field full">
-                        <label for="sl_vendor">Sold by</label>
-                        <select id="sl_vendor" name="vendor_id">
-                            <option value="">Econsave (house brand)</option>
-                            <?php foreach ($vendors as $v): ?>
-                                <option value="<?= (int)$v['id'] ?>" <?= (string)$old['vendor_id'] === (string)$v['id'] ? 'selected' : '' ?>><?= e($v['store_name']) ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                        <p class="field-error"><?= err_text($errors, 'vendor_id') ?></p>
+                        <p class="hint">Sold by Econsave. Vendor listings are created and edited by their store owners.</p>
+                        <p class="field-error" role="alert"><?= err_text($errors, 'vendor_id') ?></p>
                     </div>
                 <?php endif; ?>
 

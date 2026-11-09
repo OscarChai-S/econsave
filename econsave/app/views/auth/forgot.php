@@ -2,7 +2,7 @@
     <div class="wrap">
         <div class="card">
             <h1>Reset your password</h1>
-            <p>Use the email address registered to your account.</p>
+            <p>Customers: use the email address registered to your customer account. Vendor, staff and administrator accounts use administrator-managed recovery.</p>
             <?php if ($sent): ?>
                 <div class="alert alert-ok" role="status">If an eligible account matches, a reset link has been requested. Check your inbox and spam folder. Links expire after 30 minutes. If no email arrives, send an account help request.</div>
             <?php endif; ?>
@@ -20,7 +20,7 @@
             <?php else: ?>
                 <p>Email password resets are currently unavailable. Send an account help request to the store team. They must verify your identity before helping you regain access.</p>
             <?php endif; ?>
-            <p><a href="<?= BASE_URL ?>/support#request">Get account help</a> · <a href="<?= BASE_URL ?>/auth/login">Back to log in</a></p>
+            <p><a href="<?= BASE_URL ?>/auth/account_help">Request administrator account help</a> · <a href="<?= BASE_URL ?>/auth/owner_recovery">Owner recovery</a> · <a href="<?= BASE_URL ?>/auth/login">Back to log in</a></p>
         </div>
     </div>
 </section>

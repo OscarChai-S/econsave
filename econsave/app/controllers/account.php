@@ -54,11 +54,12 @@ function account_index() {
             }
             if ($confirm !== $new) $passwordErrors['confirm_password'] = 'Passwords do not match.';
             if (!$passwordErrors) {
-                $newHash = password_hash($new, PASSWORD_DEFAULT);
-                if (!user_set_password($me['id'], $newHash)) db_fail();
-                $_SESSION['user']['password_fingerprint'] = hash('sha256', $newHash);
-                notice('Password changed.');
-                redirect('/account');
+                $changeError = account_change_password($userId, $current, $new);
+                if ($changeError) $passwordErrors['new_password'] = $changeError;
+                else {
+                    notice('Password changed.');
+                    redirect('/account');
+                }
             }
         }
     }

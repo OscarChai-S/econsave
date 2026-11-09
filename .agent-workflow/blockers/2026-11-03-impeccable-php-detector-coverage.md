@@ -32,6 +32,14 @@ Always record eligible-file count alongside zero-finding results. For PHP projec
 
 Ran the detector once on the supported `style.css` and `main.js` targets after implementing the critique. It returned four warnings and exit code 1: a thick review-note side border, a thick dashboard-stat top border, authentication-panel height animation and sidebar-indicator width/height animation. These were incumbent CSS patterns. Removed the accent borders and layout-property transitions while preserving the theme and transform/fade behavior. Reviewed the focused patch against each emitted location; did not report an empty PHP scan as validation or repeatedly rerun the detector. PHP templates were instead checked through syntax validation, local HTTP acceptance checks, accessibility snapshots and native browser screenshots.
 
+## Recurrence: revised account-system implementation
+
+- Date: 2026-11-06.
+- Ran the detector once against the supported stylesheet and application JavaScript after the account UI was implemented.
+- It returned the same four categories of incumbent warnings (side accent border, rounded-element accent border, auth height animation and sidebar width/height animation) with exit code 1. These patterns were already present before this account task.
+- The account patch adds wrapping rules and preserves the approved existing design; unrelated visual patterns were not replaced.
+- PHP templates were reviewed through syntax checks, HTTP acceptance, source review and desktop/390-pixel browser observations. The detector's PHP coverage limitation is not presented as a clean UI scan.
+
 ## Storefront interaction verification
 
 - Date: 2026-11-03.
@@ -53,9 +61,49 @@ Ran the detector once on the supported `style.css` and `main.js` targets after i
 - The scoped layout scan returned no findings. These detector results do not establish PHP coverage; the header is checked separately with PHP syntax and rendering assertions, and the menu is inspected in the browser at phone, comment, and desktop widths.
 - Keep unrelated incumbent visual patterns outside the scope of this narrow cart fix.
 
+## Listed-issue implementation verification
+
+- Date: 2026-11-06.
+- The supported stylesheet/JavaScript detector again exited 1 with the same four incumbent warnings: review-note accent border, dashboard-stat accent border, authentication-panel height transition and sidebar-indicator width/height transition.
+- None of the findings targets the new back navigation, brand fallback, quantity guidance, checkout summary or stock-adjustment controls.
+- Retained those unrelated existing styles. PHP verification uses syntax checks, isolated HTTP regressions and rendered browser evidence; the detector's PHP coverage limitation remains unchanged.
+
 ## Header visibility and navigation animation verification
 
 - Date: 2026-11-03.
 - The once-per-task supported stylesheet scan returned the same four incumbent warnings in review notes, dashboard statistics, authentication-panel sizing, and control-panel indicator sizing.
 - No finding targets the new storefront navigation highlight. Existing unrelated rules were preserved.
 - The PHP header is verified separately with syntax validation and rendered session-role assertions; a stylesheet scan does not establish template coverage.
+
+## Shop price-filter refinement
+
+- Date: 2026-11-06.
+- The scoped layout scan returned no findings. The full supported stylesheet scan returned the same four existing warnings for review-note and dashboard-stat borders, authentication-panel height animation, and control-panel indicator sizing.
+- None of these findings target the price-filter rules. They remain outside this narrow change.
+- PHP templates are validated independently with PHP syntax checks and rendered browser evidence; the detector's lack of PHP coverage is not interpreted as a pass.
+
+## Price confirmation and validation follow-up
+
+- Date: 2026-11-06.
+- The supported CSS/JavaScript scan again returned the same four incumbent border and layout-animation warnings. No finding targets the confirmed-price handlers or invalid-price border.
+- Independently validated PHP syntax, seven HTTP price-range scenarios and browser confirmation, popup, correction, equal-bound, reset and phone-layout behavior.
+
+## Favorites implementation
+
+- Date: 2026-11-06.
+- The supported stylesheet/JavaScript scan returned the same four incumbent warnings for review-note and dashboard-stat borders, authentication-panel height animation, and control-panel indicator sizing.
+- No finding targets the new Favorites selectors or heart handlers. The unrelated existing patterns were retained.
+- Favorites PHP templates are checked independently with syntax validation, isolated HTTP/database tests and desktop/mobile browser inspection.
+
+## Sort dropdown refinement
+
+- Date: 2026-11-06.
+- The once-per-task supported CSS/JavaScript scan returned the same four existing border and layout-animation warnings. No finding targets the new sort trigger, option menu or keyboard handlers.
+- PHP syntax and JavaScript syntax checks pass. Browser checks verify all sort directions, keyboard selection, type-ahead, Escape/Tab/outside-click dismissal, reset synchronization and narrow/wide layouts. HTTP checks verify all four native fallback states; menu text contrast passes across the eight theme definitions.
+
+## Combined account and settings control
+
+- Date: 2026-11-06.
+- The once-per-task stylesheet/JavaScript scan returned the same four incumbent warnings in review-note and dashboard-stat borders, authentication height animation and sidebar sizing transitions.
+- No finding targets the combined account control, Settings menu heading, shared role palette or gear rotation.
+- Retained these unrelated styles. The PHP header is checked independently with syntax validation and actual template rendering for guests and all four authenticated roles, including escaped long names. Browser verification covers the independent mobile account control and the existing rotation.

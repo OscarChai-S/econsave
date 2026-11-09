@@ -1,46 +1,30 @@
 <?php
-// Log in / create account / log out.
 
-// Both /auth/login and /auth/register show the same page; $tab picks which one is open.
 function auth_page($tab, $data = []) {
-    $defaults = [
-        'title'       => ($tab === 'register') ? 'Create account' : 'Log in',
-        'tab'         => $tab,
-        'flash'       => null,
-        'loginErrors' => [],
-        'loginOld'    => ['email' => ''],
-        'regErrors'   => [],
-        'regOld'      => ['account_type' => 'customer', 'store_name' => '', 'business_reg_no' => '',
-                          'full_name' => '', 'email' => '', 'phone' => ''],
-    ];
-    render('auth/index', $data + $defaults);
+    render('auth/index', $data + [
+        'title' => $tab === 'register' ? 'Create customer account' : 'Log in',
+        'tab' => $tab, 'flash' => null, 'loginErrors' => [], 'loginOld' => ['identifier' => ''],
+        'regErrors' => [], 'regOld' => ['username' => '', 'full_name' => '', 'email' => '', 'phone' => ''],
+    ]);
 }
 
 function auth_login() {
     if (get_str('next') !== '') $_SESSION['auth_next'] = safe_return_path(get_str('next'), '');
     if (!empty($_SESSION['user'])) redirect(auth_destination(true) ?: role_home($_SESSION['user']['role']));
-
     $flash = $_SESSION['flash'] ?? null;
     unset($_SESSION['flash']);
     $errors = [];
-    $old = ['email' => ''];
-
+    $old = ['identifier' => ''];
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verify();
-        $old['email'] = strtolower(post_str('email'));
+        $old['identifier'] = strtolower(post_str('identifier'));
         $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
-
-        if ($old['email'] === '') {
-            $errors['email'] = 'Enter your email address.';
-        } elseif (!filter_var($old['email'], FILTER_VALIDATE_EMAIL)) {
-            $errors['email'] = 'Enter a valid email address.';
-        }
-        if ($password === '') {
-            $errors['password'] = 'Enter your password.';
-        }
-
+        $identifierError = strpos($old['identifier'], '@') !== false
+            ? email_validation_error($old['identifier']) : account_username_error($old['identifier']);
+        if ($identifierError) $errors['identifier'] = $identifierError;
+        if ($password === '') $errors['password'] = 'Enter your password.';
         if (!$errors) {
-            $user = user_find_by_email($old['email']);
+            $user = user_find_for_login($old['identifier']);
             if ($user === false) {
                 $errors['form'] = db_error_message();
             } elseif ($user && password_verify($password, $user['password_hash'])) {
@@ -48,112 +32,107 @@ function auth_login() {
                     $errors['form'] = 'This account has been suspended.'
                         . (!empty($user['suspend_reason']) ? ' Reason: ' . $user['suspend_reason'] : '')
                         . ' Please contact Econsave support.';
+                } elseif (account_temporary_expired($user)) {
+                    $errors['form'] = 'These temporary credentials have expired. Request an administrator reset.';
+                } elseif (can_buy($user['role']) && !$user['must_change_password'] && !cart_merge($user['id'], cart_raw())) {
+                    $errors['form'] = db_error_message();
                 } else {
                     session_regenerate_id(true);
                     $_SESSION['user'] = [
-                        'id'    => $user['id'],
-                        'name'  => $user['full_name'],
-                        'email' => $user['email'],
-                        'role'  => $user['role'],
+                        'id' => $user['id'], 'name' => $user['full_name'], 'username' => $user['username'],
+                        'email' => $user['email'], 'contact_email' => $user['contact_email'], 'role' => $user['role'],
+                        'must_change_password' => (bool)$user['must_change_password'],
                         'password_fingerprint' => hash('sha256', $user['password_hash']),
                     ];
+                    if (can_buy($user['role']) && !$user['must_change_password']) {
+                        $_SESSION['cart_owner_id'] = (int)$user['id'];
+                        unset($_SESSION['cart'], $_SESSION['cart_draft_revision']);
+                    } else {
+                        $_SESSION['guest_shopping'] = ['cart' => cart_raw(), 'favorites' => favorites_raw()];
+                        unset($_SESSION['cart'], $_SESSION['cart_owner_id'], $_SESSION['cart_draft_revision'], $_SESSION['favorites'], $_SESSION['favorites_owner_id']);
+                    }
+                    if ($user['must_change_password']) redirect('/auth/change_password');
                     redirect(auth_destination(true) ?: role_home($user['role']));
                 }
             } else {
-                $errors['form'] = 'Incorrect email or password.';
+                $errors['form'] = 'Incorrect username/email or password.';
             }
         }
     }
-
     auth_page('login', ['flash' => $flash, 'loginErrors' => $errors, 'loginOld' => $old]);
 }
 
 function auth_register() {
     if (get_str('next') !== '') $_SESSION['auth_next'] = safe_return_path(get_str('next'), '');
     if (!empty($_SESSION['user'])) redirect(role_home($_SESSION['user']['role']));
-
     $errors = [];
-    $old = ['account_type' => 'customer', 'store_name' => '', 'business_reg_no' => '',
-            'full_name' => '', 'email' => '', 'phone' => ''];
-
+    $old = ['username' => '', 'full_name' => '', 'email' => '', 'phone' => ''];
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verify();
-        // Only customer and vendor can be chosen here. Staff and admin accounts are created by an admin.
-        $type = (post_str('account_type') === 'vendor') ? 'vendor' : 'customer';
-        $old['account_type']    = $type;
-        $old['store_name']      = post_str('store_name');
-        $old['business_reg_no'] = post_str('business_reg_no');
-        $old['full_name']       = post_str('full_name');
-        $old['email']           = strtolower(post_str('email'));
-        $old['phone']           = post_str('phone');
+        foreach ($old as $key => $value) $old[$key] = post_str($key);
+        $old['username'] = strtolower($old['username']);
+        $old['email'] = strtolower($old['email']);
+        $phone = preg_replace('/[\s-]/', '', $old['phone']);
         $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
-        $confirm  = is_string($_POST['confirm_password'] ?? null) ? $_POST['confirm_password'] : '';
-        $phone    = preg_replace('/[\s-]/', '', $old['phone']);
-        $regNo    = preg_replace('/[\s-]/', '', $old['business_reg_no']);
-
-        if ($type === 'vendor') {
-            if (!preg_match('/^[\p{L}\p{N}][\p{L}\p{N}\s&.\'-]{1,59}$/u', $old['store_name'])) {
-                $errors['store_name'] = 'Enter your store name (2 to 60 characters).';
-            }
-            if (!preg_match('/^\d{12}$/', $regNo)) {
-                $errors['business_reg_no'] = 'Enter your 12-digit SSM registration number.';
-            }
-        }
-        if (!preg_match('/^\p{L}[\p{L}\s.\'-]{1,59}$/u', $old['full_name'])) {
-            $errors['full_name'] = 'Enter your full name (2 to 60 letters).';
-        }
-        if ($old['email'] === '' || strlen($old['email']) > 120 || !filter_var($old['email'], FILTER_VALIDATE_EMAIL)) {
-            $errors['email'] = 'Enter a valid email address.';
-        }
-        if (!preg_match('/^(\+?60|0)1\d{8,9}$/', $phone)) {
-            $errors['phone'] = 'Enter a valid Malaysian mobile number, e.g. 012-345 6789.';
-        }
-        if (strlen($password) < 8 || !preg_match('/[A-Z]/', $password)
-            || !preg_match('/[a-z]/', $password) || !preg_match('/\d/', $password)) {
-            $errors['password'] = 'Use at least 8 characters with an upper-case letter, a lower-case letter and a number.';
-        } elseif (strlen($password) > 72) {
-            $errors['password'] = 'Password is too long (maximum 72 characters).';
-        }
-        if ($confirm === '' || $confirm !== $password) {
-            $errors['confirm_password'] = 'Passwords do not match.';
-        }
-
+        $confirm = is_string($_POST['confirm_password'] ?? null) ? $_POST['confirm_password'] : '';
+        if ($error = account_username_error($old['username'])) $errors['username'] = $error;
+        if (!preg_match('/^\p{L}[\p{L}\s.\'-]{1,59}$/u', $old['full_name'])) $errors['full_name'] = 'Enter your full name (2 to 60 letters).';
+        if ($error = email_validation_error($old['email'])) $errors['email'] = $error;
+        if (!preg_match('/^(\+?60|0)1\d{8,9}$/', $phone)) $errors['phone'] = 'Enter a valid Malaysian mobile number, e.g. 012-345 6789.';
+        if ($error = account_password_error($password)) $errors['password'] = $error;
+        if ($confirm === '' || $confirm !== $password) $errors['confirm_password'] = 'Passwords do not match.';
         if (!$errors) {
-            $existing = user_find_by_email($old['email']);
-            if ($existing === false) {
+            $byUsername = user_find_by_username($old['username']);
+            $byEmail = user_find_by_email($old['email']);
+            if ($byUsername === false || $byEmail === false) {
                 $errors['form'] = db_error_message();
-            } elseif ($existing) {
-                $errors['email'] = 'This email is already registered. Try logging in.';
             } else {
-                $saved = user_create(
-                    $old['full_name'], $old['email'], $phone,
-                    password_hash($password, PASSWORD_DEFAULT),
-                    $type,
-                    ($type === 'vendor') ? $old['store_name'] : null,
-                    ($type === 'vendor') ? $regNo : null,
-                    ($type === 'vendor') ? 'pending' : 'active'      // vendors wait for an admin to approve them
-                );
-                if ($saved) {
-                    $_SESSION['flash'] = ($type === 'vendor')
-                        ? 'Vendor application received. You can log in now. Selling opens once an admin approves your store.'
-                        : 'Account created. You can log in now.';
-                    redirect('/auth/login');
-                } elseif (db_last_errno() === 1062) {
-                    $errors['email'] = 'This email is already registered. Try logging in.';
-                } else {
-                    $errors['form'] = db_error_message();
+                if ($byUsername) $errors['username'] = 'This username is already in use.';
+                if ($byEmail) $errors['email'] = 'This email is already registered. Try logging in.';
+                if (!$errors) {
+                    if (user_create_customer($old['full_name'], $old['username'], $old['email'], $phone, password_hash($password, PASSWORD_DEFAULT))) {
+                        $_SESSION['flash'] = 'Customer account created. You can log in now.';
+                        redirect('/auth/login');
+                    }
+                    $errors['form'] = db_last_errno() === 1062 ? 'That username or email is already registered.' : db_error_message();
                 }
             }
         }
     }
-
     auth_page('register', ['regErrors' => $errors, 'regOld' => $old]);
 }
 
+function auth_change_password() {
+    require_login();
+    header('Cache-Control: no-store');
+    $errors = [];
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        csrf_verify();
+        $current = is_string($_POST['current_password'] ?? null) ? $_POST['current_password'] : '';
+        $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+        $confirm = is_string($_POST['confirm_password'] ?? null) ? $_POST['confirm_password'] : '';
+        if ($password !== $confirm) $errors['form'] = 'Passwords do not match.';
+        elseif ($error = account_change_password((int)$_SESSION['user']['id'], $current, $password)) $errors['form'] = $error;
+        else {
+            unset($_SESSION['user']);
+            account_restore_guest_shopping();
+            session_regenerate_id(true);
+            $_SESSION['flash'] = 'Password changed. Log in with your username and new password.';
+            redirect('/auth/login');
+        }
+    }
+    render('auth/change_password', ['title' => 'Choose your password', 'errors' => $errors]);
+}
+
 function auth_logout() {
+    $guestDraft = $_SESSION['guest_shopping'] ?? null;
     $_SESSION = [];
     session_destroy();
     session_start();
+    if ($guestDraft !== null) {
+        $_SESSION['guest_shopping'] = $guestDraft;
+        account_restore_guest_shopping();
+    }
     $_SESSION['flash'] = 'You have been logged out.';
     redirect('/auth/login');
 }

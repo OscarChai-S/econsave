@@ -10,7 +10,8 @@ $full = (count($addresses) >= MAX_ADDRESSES);
             <span class="avatar big" aria-hidden="true"><?= profile_visual($me) ?></span>
             <div>
                 <h1><?= e($me['full_name']) ?></h1>
-                <p class="lead"><span class="pill pill-role"><?= e(role_label($me['role'])) ?></span> <?= e($me['email']) ?></p>
+                <p class="lead"><span class="pill pill-role"><?= e(role_label($me['role'])) ?></span> <?= e($me['username']) ?></p>
+                <?php if ($me['role'] === 'customer'): ?><p><a href="<?= BASE_URL ?>/vendor/apply">Apply to sell on Econsave</a></p><?php endif; ?>
             </div>
         </div>
     </div>
@@ -84,7 +85,7 @@ $full = (count($addresses) >= MAX_ADDRESSES);
                         <input type="tel" id="ac_phone" name="phone" value="<?= e($old['phone']) ?>" <?= err_attr($profileErrors, 'phone') ?>>
                         <p class="field-error"><?= err_text($profileErrors, 'phone') ?></p>
                     </div>
-                    <p class="hint">Email: <?= e($me['email']) ?></p>
+                    <p class="hint">Username: <?= e($me['username']) ?><br><?= $me['role'] === 'customer' ? 'Customer email' : 'Contact email (not a login)' ?>: <?= e(($me['role'] === 'customer' ? $me['email'] : $me['contact_email']) ?: 'Not provided') ?></p>
                     <?php if ($me['role'] === 'vendor'): ?><p class="hint">Store: <?= e($me['store_name']) ?> · <?= e(account_status_label($me['status'])) ?></p><?php endif; ?>
                     <button class="btn" type="submit">Save profile</button>
                 </form>
@@ -124,6 +125,7 @@ $full = (count($addresses) >= MAX_ADDRESSES);
             </div>
         </div>
 
+        <?php if (can_buy($me['role'])): ?>
         <h2>Recent orders</h2>
         <?php if (!$orders): ?>
             <p class="empty">No orders yet.</p>
@@ -142,6 +144,7 @@ $full = (count($addresses) >= MAX_ADDRESSES);
                 </table>
             </div>
             <p class="after-table"><a class="btn btn-ghost" href="<?= BASE_URL ?>/order/history">All orders</a></p>
+        <?php endif; ?>
         <?php endif; ?>
     </div>
 </section>

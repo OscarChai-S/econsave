@@ -19,7 +19,11 @@
                                 <td><?= (int)$p['stock'] ?><?php if ((int)$p['stock'] < LOW_STOCK): ?> <span class="low-text">Low</span><?php endif; ?></td>
                                 <td><span class="pill pill-<?= e($p['status']) ?>"><?= e(product_status_label($p['status'])) ?></span></td>
                                 <td>
-                                    <a class="link-btn" href="<?= BASE_URL ?>/sell/edit/<?= (int)$p['id'] ?>">Edit</a>
+                                    <?php if ($_SESSION['user']['role'] === 'vendor'): ?>
+                                        <a class="link-btn" href="<?= BASE_URL ?>/sell/edit/<?= (int)$p['id'] ?>">Edit</a>
+                                    <?php else: ?>
+                                        <span class="hint">Edited by vendor</span>
+                                    <?php endif; ?>
                                     <form method="post" action="<?= BASE_URL ?>/sell/archive" class="inline" onsubmit="return confirm('Remove this product from the shop?');">
                                         <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="id" value="<?= (int)$p['id'] ?>">
                                         <input type="hidden" name="back" value="<?= e(current_path()) ?>">

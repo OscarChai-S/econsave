@@ -77,18 +77,11 @@ function sell_collect($me, $existing) {
         if (strlen($old[$key]) > $limit) $errors[$key] = 'Keep this information under ' . $limit . ' characters.';
     }
 
-    // Who sells it: a vendor always sells as themselves. Staff and admins pick a vendor or Econsave itself.
     $vendorId = null;
     if ($me['role'] === 'vendor') {
         $vendorId = (int)$me['id'];
     } elseif ($old['vendor_id'] !== '') {
-        $vendor = user_find((int)$old['vendor_id']);
-        if ($vendor === false) db_fail();
-        if (!$vendor || $vendor['role'] !== 'vendor' || $vendor['status'] !== 'active') {
-            $errors['vendor_id'] = 'Choose an approved vendor.';
-        } else {
-            $vendorId = (int)$vendor['id'];
-        }
+        $errors['vendor_id'] = 'Administrators cannot publish as a vendor. Create an Econsave house listing instead.';
     }
 
     $image = $existing['image'] ?? null;
@@ -124,15 +117,13 @@ function sell_render($me, $product, $old, $errors, $blocked) {
     $categories = category_all();
     if ($categories === false) db_fail();
     $isVendor = ($me['role'] === 'vendor');
-    $vendors = $isVendor ? [] : user_vendors('active');
-    if ($vendors === false) db_fail();
     $listings = product_list(['statuses' => ['live', 'pending', 'rejected', 'draft'], 'vendor_id' => $isVendor ? (int)$me['id'] : 0, 'limit' => 6]);
     if ($listings === false) db_fail();
 
     render('sell/index', [
         'title' => $product ? 'Edit product' : 'Sell a product', 'me' => $me, 'product' => $product,
         'old' => $old, 'errors' => $errors, 'blocked' => $blocked, 'categories' => $categories,
-        'vendors' => $vendors, 'listings' => $listings, 'units' => sell_units(),
+        'listings' => $listings, 'units' => sell_units(),
     ]);
 }
 
@@ -164,6 +155,10 @@ function sell_edit($id = 0) {
     if ($product === false) db_fail();
     if (!$product || ($me['role'] === 'vendor' && (int)$product['vendor_id'] !== (int)$me['id'])) {
         home_not_found();
+        return;
+    }
+    if ($me['role'] === 'admin' && $product['vendor_id'] !== null) {
+        home_forbidden(['vendor']);
         return;
     }
     $errors = [];

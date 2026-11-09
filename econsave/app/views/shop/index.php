@@ -27,12 +27,22 @@
             <fieldset class="filter-group">
                 <legend>Price (RM)</legend>
                 <div class="price-range">
-                    <label class="sr" for="shop-min">Lowest price</label>
-                    <input type="number" id="shop-min" name="min" min="0" step="1" placeholder="Min" value="<?= e($min) ?>">
-                    <span aria-hidden="true">to</span>
-                    <label class="sr" for="shop-max">Highest price</label>
-                    <input type="number" id="shop-max" name="max" min="<?= e($min !== '' ? $min : '0') ?>" step="1" placeholder="Max" value="<?= e($max) ?>">
+                    <label class="price-field" for="shop-min">
+                        <span>Min price</span>
+                        <span class="price-input">
+                            <span aria-hidden="true">RM</span>
+                            <input type="number" id="shop-min" name="min" min="0" step="0.01" inputmode="decimal" placeholder="0.00" aria-describedby="shop-price-error" value="<?= e($min) ?>">
+                        </span>
+                    </label>
+                    <label class="price-field" for="shop-max">
+                        <span>Max price</span>
+                        <span class="price-input">
+                            <span aria-hidden="true">RM</span>
+                            <input type="number" id="shop-max" name="max" min="0" step="0.01" inputmode="decimal" placeholder="0.00" aria-describedby="shop-price-error" <?= $priceError !== '' ? 'aria-invalid="true"' : '' ?> value="<?= e($max) ?>">
+                        </span>
+                    </label>
                 </div>
+                <p id="shop-price-error" class="field-error" role="alert" <?= $priceError === '' ? 'hidden' : '' ?>><?= e($priceError) ?></p>
             </fieldset>
 
             <label class="choice">
@@ -41,7 +51,7 @@
             </label>
 
             <div class="filter-group">
-                <label for="shop-sort">Sort by</label>
+                <label id="shop-sort-label" for="shop-sort">Sort by</label>
                 <select id="shop-sort" name="sort">
                     <?php foreach (['new' => 'Newest first', 'low' => 'Price: low to high', 'high' => 'Price: high to low', 'name' => 'Name A to Z'] as $key => $label): ?>
                         <option value="<?= $key === 'new' ? '' : $key ?>" <?= $sort === $key ? 'selected' : '' ?>><?= $label ?></option>
@@ -62,7 +72,7 @@
 
             <?php if (!$products): ?>
                 <div class="box empty-box">
-                    <p>No products match these filters. Try a different word, or clear the filters.</p>
+                    <p><?= $priceError !== '' ? 'Please correct the price range to see matching products.' : 'No products match these filters. Try a different word, or clear the filters.' ?></p>
                     <a class="btn" href="<?= BASE_URL ?>/shop">Clear filters</a>
                 </div>
             <?php else: ?>
@@ -88,3 +98,12 @@
         </div>
     </div>
 </section>
+
+<dialog id="shop-price-dialog" aria-labelledby="shop-price-title" aria-describedby="shop-price-message" <?= $priceError !== '' ? 'data-open' : '' ?>>
+    <form method="dialog" class="dialog-form">
+        <h2 id="shop-price-title">Check price range</h2>
+        <p id="shop-price-message">Max price cannot be lower than Min price.</p>
+        <p>This range has not been applied. Increase Max price or lower Min price.</p>
+        <button class="btn" type="submit" autofocus>OK</button>
+    </form>
+</dialog>

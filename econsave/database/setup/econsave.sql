@@ -1,22 +1,28 @@
--- Econsave database: first-time setup only. Import into a new, empty database.
--- If emoji show as "?", set the import character set to utf-8.
+-- Complete Econsave setup, including migrations 001 through 010. Import into a new, empty database.
+-- Save and import this file as UTF-8 to preserve category and product emoji.
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE IF NOT EXISTS econsave_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE econsave_db;
 
 CREATE TABLE users (
     id              INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    username        VARCHAR(32) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
     full_name       VARCHAR(60)  NOT NULL,
-    email           VARCHAR(120) NOT NULL UNIQUE,
+    email           VARCHAR(120) NULL UNIQUE,
+    contact_email   VARCHAR(120) NULL,
     phone           VARCHAR(15)  NOT NULL,
     profile_photo   VARCHAR(80)  NULL,
     password_hash   VARCHAR(255) NOT NULL,
+    must_change_password TINYINT(1) NOT NULL DEFAULT 0,
+    temporary_password_expires_at DATETIME NULL,
     role            ENUM('customer','vendor','staff','admin') NOT NULL DEFAULT 'customer',
     store_name      VARCHAR(60)  NULL,
     business_reg_no VARCHAR(12)  NULL,
     status          ENUM('active','pending','suspended') NOT NULL DEFAULT 'active',
     suspend_reason  VARCHAR(200) NULL,                   -- shown to the person when they are suspended or rejected
-    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-) ENGINE=InnoDB;
+    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY users_username (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE addresses (
     id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -30,7 +36,7 @@ CREATE TABLE addresses (
     is_default TINYINT(1)   NOT NULL DEFAULT 0,          -- 1 = the delivery address used at checkout (one per person)
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE categories (
     id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -40,7 +46,7 @@ CREATE TABLE categories (
     blurb       VARCHAR(160) NOT NULL DEFAULT '',
     bubble_top  TINYINT UNSIGNED NOT NULL DEFAULT 50,   -- position of the bubble on the home image (%)
     bubble_left TINYINT UNSIGNED NOT NULL DEFAULT 50
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE products (
     id          INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -62,7 +68,25 @@ CREATE TABLE products (
     created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (vendor_id)   REFERENCES users(id)      ON DELETE SET NULL,
     FOREIGN KEY (category_id) REFERENCES categories(id)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE cart_items (
+    user_id    INT UNSIGNED NOT NULL,
+    product_id INT UNSIGNED NOT NULL,
+    qty        TINYINT UNSIGNED NOT NULL,
+    PRIMARY KEY (user_id, product_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE favorite_items (
+    user_id    INT UNSIGNED NOT NULL,
+    product_id INT UNSIGNED NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, product_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE orders (
     id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -81,7 +105,7 @@ CREATE TABLE orders (
     payment_method VARCHAR(10)  NOT NULL,
     created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (user_id) REFERENCES users(id)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE order_items (
     id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -93,9 +117,8 @@ CREATE TABLE order_items (
     qty        INT UNSIGNED NOT NULL,
     FOREIGN KEY (order_id)   REFERENCES orders(id) ON DELETE CASCADE,
     FOREIGN KEY (product_id) REFERENCES products(id)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Starting categories (bubble positions match the first home page layout)
 CREATE TABLE support_messages (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id INT UNSIGNED NULL,
@@ -108,11 +131,12 @@ CREATE TABLE support_messages (
     INDEX support_queue (resolved_at, id),
     INDEX support_throttle (requester_hash, created_at),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE password_reset_tokens (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     user_id INT UNSIGNED NULL,
+    purpose ENUM('customer','owner_admin') NOT NULL DEFAULT 'customer',
     email_hash CHAR(64) NOT NULL,
     requester_hash CHAR(64) NOT NULL,
     token_hash CHAR(64) NOT NULL UNIQUE,
@@ -123,8 +147,69 @@ CREATE TABLE password_reset_tokens (
     INDEX recovery_throttle (email_hash, created_at),
     INDEX recovery_requester (requester_hash, created_at),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE vendor_applications (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    applicant_user_id INT UNSIGNED NOT NULL UNIQUE,
+    store_name VARCHAR(60) NOT NULL,
+    business_reg_no VARCHAR(12) NOT NULL UNIQUE,
+    contact_name VARCHAR(60) NOT NULL,
+    contact_phone VARCHAR(15) NOT NULL,
+    contact_email VARCHAR(120) NULL,
+    delivery_method ENUM('handoff','email') NOT NULL DEFAULT 'handoff',
+    status ENUM('submitted','approved','rejected','withdrawn') NOT NULL DEFAULT 'submitted',
+    vendor_user_id INT UNSIGNED NULL UNIQUE,
+    reviewed_by INT UNSIGNED NULL,
+    reviewed_at DATETIME NULL,
+    review_note VARCHAR(500) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX application_queue (status, id),
+    FOREIGN KEY (applicant_user_id) REFERENCES users(id),
+    FOREIGN KEY (vendor_user_id) REFERENCES users(id),
+    FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE account_recovery_requests (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    claimed_username VARCHAR(32) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+    target_user_id INT UNSIGNED NULL,
+    requester_user_id INT UNSIGNED NULL,
+    contact_email VARCHAR(120) NULL,
+    contact_phone VARCHAR(15) NULL,
+    message VARCHAR(2000) NOT NULL,
+    requester_hash CHAR(64) NOT NULL,
+    status ENUM('submitted','completed','rejected') NOT NULL DEFAULT 'submitted',
+    reviewed_by INT UNSIGNED NULL,
+    reviewed_at DATETIME NULL,
+    review_note VARCHAR(500) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX recovery_request_queue (status, id),
+    INDEX access_account_throttle (claimed_username, created_at),
+    INDEX access_requester_throttle (requester_hash, created_at),
+    FOREIGN KEY (target_user_id) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (requester_user_id) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE account_security_events (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    actor_user_id INT UNSIGNED NULL,
+    target_user_id INT UNSIGNED NULL,
+    application_id INT UNSIGNED NULL,
+    recovery_request_id INT UNSIGNED NULL,
+    event_type VARCHAR(40) NOT NULL,
+    reason VARCHAR(500) NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX account_events (target_user_id, id),
+    FOREIGN KEY (actor_user_id) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (target_user_id) REFERENCES users(id) ON DELETE SET NULL,
+    FOREIGN KEY (application_id) REFERENCES vendor_applications(id) ON DELETE SET NULL,
+    FOREIGN KEY (recovery_request_id) REFERENCES account_recovery_requests(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Starting categories (bubble positions match the first home page layout)
 INSERT INTO categories (id, slug, name, icon, blurb, bubble_top, bubble_left) VALUES
 (1, 'fresh-produce', 'Fresh produce',  '🥬', 'Vegetables and fruit, picked fresh.',       22, 18),
 (2, 'meat-seafood',  'Meat & seafood', '🐟', 'Poultry, meat and the day''s catch.',       18, 50),

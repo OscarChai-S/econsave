@@ -1,5 +1,7 @@
 # Basic modules: manual verification
 
+For the revised account rules and new account-specific acceptance cases, use [account-system.md](account-system.md). The legacy email-format login cases below apply to customer email identifiers; privileged users now require usernames. Public vendor registration is replaced by an authenticated customer application and administrator provisioning.
+
 Use this checklist to review the profile-photo, administrator member-detail and password-recovery changes, together with the existing Section 4.3 shopping flows. The assignment's **Member** role is called **Customer** in this application.
 
 These are instructions for a human reviewer. All manual cases start as **Not run**; automated acceptance results do not mark them as passed.
@@ -7,7 +9,7 @@ These are instructions for a human reviewer. All manual cases start as **Not run
 ## Preparation and evidence
 
 1. Use a disposable local installation with Apache and MySQL running. Serve only `econsave/public/` and route `/econsave/...` through its front controller. The examples below use `http://localhost/econsave`; substitute your configured base URL.
-2. Follow [database setup](../database/README.md). For an existing database with migrations 001–006, inspect `users` and apply migration `007_add_profile_photo.sql` once if `profile_photo` is absent. A fresh setup already contains it.
+2. Follow [database setup](../database/README.md). For an existing database with migrations 001–006, inspect `users` and apply migration `007_add_profile_photo.sql` once if `profile_photo` is absent. Apply `008_add_persistent_carts.sql` for account cart storage. A fresh setup already contains both.
 3. Confirm PHP has `mysqli` and `fileinfo`, permits uploads, and can write `storage/profile-photos/`. For boundary tests, allow requests larger than 2 MiB in PHP's `upload_max_filesize` and `post_max_size` so the application can receive the test file.
 4. Prepare separate browser profiles for Customer A, Customer B, Admin, Staff, Vendor and a signed-out guest. Two tabs in the same browser profile share a login and cannot demonstrate cross-user access. A second independently authenticated Customer A session is needed for password-invalidation tests.
 5. Use disposable accounts and addresses. Example customer identifiers are `customer.a@example.test` and `customer.b@example.test`; names must contain letters, and mobiles must be valid Malaysian numbers such as `0123456789`. Choose unique test passwords containing upper-case and lower-case letters and a digit, with 8–72 characters. Obtain staff/admin credentials from your local test setup rather than publishing them.
@@ -221,9 +223,9 @@ DROP TRIGGER IF EXISTS qa_manual_photo_failure;
 
 ### T25 — Cart quantities and totals
 
-**Steps:** As Customer A with an empty basket, add one test product, change its quantity to two and save. Refresh. Try a quantity above available stock, review the adjustment, then restore quantity two before continuing.
+**Steps:** As Customer A with an empty basket, add one test product, change its quantity to two and save. Refresh, log out, then log back in as Customer A. Check the saved basket from another browser too. Log out and sign in as Customer B to check account isolation, then return to Customer A. Try a quantity above available stock, review the adjustment, then restore quantity two before continuing.
 
-**Expected:** The saved basket contains two items and subtotal RM8.50. Delivery is RM5.00 below RM100, so the total is RM13.50. Excess quantities cannot be ordered without stock validation/review. Reload retains the saved valid quantity.
+**Expected:** The saved basket contains two items and subtotal RM8.50. Delivery is RM5.00 below RM100, so the total is RM13.50. Refresh, logout/login and another browser retain the saved valid quantity for Customer A. The logged-out visitor and Customer B cannot see Customer A's basket. Excess quantities cannot be ordered without stock validation/review. Saving a basket does not deduct stock.
 
 ### T26 — Checkout, member history and administrator order access
 
@@ -231,7 +233,7 @@ DROP TRIGGER IF EXISTS qa_manual_photo_failure;
 
 **Steps:** Save a valid delivery address if needed. Choose an offered future calendar date and time, select Cash on delivery, and place the order. Record its number, then inspect My orders, its detail page, Admin → Orders and the product stock. Request the same order detail URL as Customer B.
 
-**Expected:** One order is created with quantity two, subtotal RM8.50, delivery RM5.00 and total RM13.50. Stock becomes eight and the basket clears. The member and Admin see the order; Customer B receives 404. No payment provider is called.
+**Expected:** One order is created with quantity two, subtotal RM8.50, delivery RM5.00 and total RM13.50. Stock becomes eight and the basket clears, including after logout/login. The member and Admin see the order; Customer B receives 404. No payment provider is called.
 
 ### T27 — Archiving preserves historical orders
 

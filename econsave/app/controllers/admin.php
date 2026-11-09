@@ -6,7 +6,7 @@ function admin_index() {
     $sales     = sales_total('all');
     $today     = orders_count_all_since(date('Y-m-d 00:00:00'));
     $active    = user_vendors('active');
-    $pending   = user_vendors('pending');
+    $pending   = db_query("SELECT * FROM vendor_applications WHERE status = 'submitted' ORDER BY id DESC LIMIT 10");
     $customers = user_count_by_role('customer');
     $bars      = sales_by_day('all');
     $orders    = orders_all(5);
@@ -55,35 +55,27 @@ function admin_order_status() {
 function admin_users() {
     require_role(['admin']);
     $errors = [];
-    $old = ['full_name' => '', 'email' => '', 'phone' => '', 'role' => 'staff'];
+    $old = ['full_name' => '', 'username' => '', 'contact_email' => '', 'phone' => '', 'role' => 'staff', 'delivery_method' => 'handoff', 'contact_verified' => false];
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verify();
         $old['full_name'] = post_str('full_name');
-        $old['email']     = strtolower(post_str('email'));
-        $old['phone']     = post_str('phone');
+        $old['username'] = strtolower(post_str('username'));
+        $old['contact_email'] = strtolower(post_str('contact_email'));
+        $old['phone'] = preg_replace('/[\s-]/', '', post_str('phone'));
+        $old['delivery_method'] = post_str('delivery_method');
+        $old['contact_verified'] = post_str('contact_verified') === '1';
         $old['role']      = (post_str('role') === 'admin') ? 'admin' : 'staff';
-        $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
-        $phone = preg_replace('/[\s-]/', '', $old['phone']);
-
-        if (!preg_match('/^\p{L}[\p{L}\s.\'-]{1,59}$/u', $old['full_name'])) $errors['full_name'] = 'Enter the full name (2 to 60 letters).';
-        if ($old['email'] === '' || strlen($old['email']) > 120 || !filter_var($old['email'], FILTER_VALIDATE_EMAIL)) $errors['email'] = 'Enter a valid email address.';
-        if (!preg_match('/^(\+?60|0)1\d{8,9}$/', $phone)) $errors['phone'] = 'Enter a valid Malaysian mobile number.';
-        if (strlen($password) < 8 || strlen($password) > 72 || !preg_match('/[A-Z]/', $password)
-            || !preg_match('/[a-z]/', $password) || !preg_match('/\d/', $password)) {
-            $errors['password'] = 'Use 8 to 72 characters with an upper-case letter, a lower-case letter and a number.';
-        }
+        $password = is_string($_POST['admin_password'] ?? null) ? $_POST['admin_password'] : '';
+        $errors = account_internal_errors($old);
         if (!$errors) {
-            $existing = user_find_by_email($old['email']);
-            if ($existing === false) db_fail();
-            if ($existing) {
-                $errors['email'] = 'This email is already registered.';
-            } elseif (user_create($old['full_name'], $old['email'], $phone, password_hash($password, PASSWORD_DEFAULT), $old['role'])) {
-                notice(role_label($old['role']) . ' account created for ' . $old['full_name'] . '.');
-                redirect('/admin/users');
-            } else {
-                db_fail();
+            $result = account_provision($old, $old['role'], $password);
+            if ($result['ok']) {
+                require_once APP_PATH . '/controllers/provisioning.php';
+                provisioning_credentials($result);
+                return;
             }
+            $errors['form'] = $result['error'];
         }
     }
 
@@ -132,8 +124,10 @@ function admin_user_status() {
     }
     $user = user_find($id);
     if ($user === false) db_fail();
-    if ($user && user_set_status($id, $status, $status === 'suspended' ? $reason : null)) {
-        notice($user['full_name'] . ' is now ' . strtolower(account_status_label($status)) . '.');
+    if ($user && $user['status'] === 'pending') notice('Review legacy pending vendors on the Vendors page.', 'error');
+    elseif ($user) {
+        $error = account_admin_mutate($id, 'status', $status, $status === 'suspended' ? $reason : null);
+        notice($error ?: $user['full_name'] . ' is now ' . strtolower(account_status_label($status)) . '.', $error ? 'error' : 'ok');
     }
     redirect('/admin/users');
 }
@@ -144,23 +138,23 @@ function admin_user_role() {
     post_only();
     $id   = (int)post_str('id');
     $role = post_str('role');
-    if (!in_array($role, ['customer', 'staff', 'admin'], true) || $id === (int)$_SESSION['user']['id']) {
+    if (!in_array($role, ['staff', 'admin'], true) || $id === (int)$_SESSION['user']['id']) {
         notice('That change is not allowed. You cannot change your own role.', 'error');
         redirect('/admin/users');
     }
     $user = user_find($id);
     if ($user === false) db_fail();
-    if (!$user || $user['role'] === 'vendor') {
-        notice('Vendor accounts are managed on the Vendors page.', 'error');
+    if (!$user || !in_array($user['role'], ['staff', 'admin'], true)) {
+        notice('Create a separate internal account. Customer and vendor identities retain their roles.', 'error');
         redirect('/admin/users');
     }
     if ($user['role'] === $role) {
         notice($user['full_name'] . ' is already ' . role_label($role) . '.');
         redirect('/admin/users');
     }
-    $rank = ['customer' => 0, 'staff' => 1, 'admin' => 2];
-    if (!user_set_role($id, $role)) db_fail();
-    notice($user['full_name'] . ' was ' . ($rank[$role] > $rank[$user['role']] ? 'promoted' : 'demoted') . ' to ' . role_label($role) . '.');
+    $password = is_string($_POST['admin_password'] ?? null) ? $_POST['admin_password'] : '';
+    $error = account_admin_mutate($id, 'role', $role, null, $password);
+    notice($error ?: $user['full_name'] . ' is now ' . role_label($role) . '.', $error ? 'error' : 'ok');
     redirect('/admin/users');
 }
 
@@ -189,9 +183,9 @@ function admin_vendor_status() {
         notice('Please give a reason (5 to 200 characters).', 'error');
         redirect('/admin/vendors');
     }
-    if (user_set_status($vendor['id'], $actions[$action], $needsReason ? $reason : null)) {
-        notice($vendor['store_name'] . ' is now ' . strtolower(account_status_label($actions[$action])) . '.');
-    }
+    $expected = ['approve' => 'pending', 'reject' => 'pending', 'suspend' => 'active', 'reactivate' => 'suspended'];
+    $error = account_admin_mutate((int)$vendor['id'], 'status', $actions[$action], $needsReason ? $reason : null, null, $expected[$action], true);
+    notice($error ?: $vendor['store_name'] . ' is now ' . strtolower(account_status_label($actions[$action])) . '.', $error ? 'error' : 'ok');
     redirect('/admin/vendors');
 }
 

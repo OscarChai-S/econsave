@@ -1,12 +1,26 @@
 <?php /* needs $p (a product row) and $csrf */ ?>
-<article class="product">
-    <a class="product-img" href="<?= BASE_URL ?>/product/detail/<?= (int)$p['id'] ?>"
-       aria-label="<?= e($p['name']) ?>"><?= product_visual($p) ?></a>
+<?php $productAvailable = $p['status'] === 'live'; ?>
+<article class="product" data-favorite-card="<?= (int)$p['id'] ?>">
+    <?php if ($productAvailable): ?>
+        <a class="product-img" href="<?= BASE_URL ?>/product/detail/<?= (int)$p['id'] ?>"
+           aria-label="<?= e($p['name']) ?>"><?= product_visual($p) ?></a>
+    <?php else: ?>
+        <div class="product-img" aria-label="<?= e($p['name']) ?>"><?= product_visual($p) ?></div>
+    <?php endif; ?>
+    <?php if (can_buy($_SESSION['user']['role'] ?? 'customer')): ?>
+        <div class="product-favorite">
+            <?php $favoriteProduct = $p; require APP_PATH . '/views/partials/favorite_form.php'; ?>
+        </div>
+    <?php endif; ?>
     <div class="product-body">
-        <h3><a href="<?= BASE_URL ?>/product/detail/<?= (int)$p['id'] ?>"><?= e($p['name']) ?></a></h3>
+        <h3><?php if ($productAvailable): ?><a href="<?= BASE_URL ?>/product/detail/<?= (int)$p['id'] ?>"><?= e($p['name']) ?></a><?php else: ?><?= e($p['name']) ?><?php endif; ?></h3>
         <p class="price"><?= money($p['price']) ?> <small><?= e($p['unit']) ?></small></p>
         <?php if (!empty($p['vendor_store'])): ?><p class="seller">by <?= e($p['vendor_store']) ?></p><?php endif; ?>
-        <?php if ((int)$p['stock'] < 1): ?>
+        <?php if (!can_buy($_SESSION['user']['role'] ?? 'customer')): ?>
+            <a class="btn-outline" href="<?= BASE_URL ?>/product/detail/<?= (int)$p['id'] ?>">View product</a>
+        <?php elseif (!$productAvailable): ?>
+            <span class="btn btn-disabled">No longer available</span>
+        <?php elseif ((int)$p['stock'] < 1): ?>
             <span class="btn btn-disabled">Out of stock</span>
         <?php else: ?>
             <?php if ((int)$p['stock'] <= 5): ?><p class="few">Only <?= (int)$p['stock'] ?> left</p><?php endif; ?>

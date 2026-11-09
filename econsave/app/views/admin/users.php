@@ -12,7 +12,7 @@ $filters = ['' => 'All', 'customer' => 'Customers', 'vendor' => 'Vendors', 'staf
 
             <form method="get" action="<?= BASE_URL ?>/admin/users" class="search-bar" role="search" data-live="#user-results">
                 <label class="sr" for="user-q">Search users</label>
-                <input type="search" id="user-q" name="q" value="<?= e($q) ?>" placeholder="Search by name, email or store" autocomplete="off">
+                <input type="search" id="user-q" name="q" value="<?= e($q) ?>" placeholder="Search username, name, contact email or store" autocomplete="off">
                 <input type="hidden" name="role" value="<?= e($roleFilter) ?>">
                 <button class="btn" type="submit">Search</button>
             </form>
@@ -39,7 +39,7 @@ $filters = ['' => 'All', 'customer' => 'Customers', 'vendor' => 'Vendors', 'staf
                                     <td>
                                         <div class="user-cell">
                                             <span class="avatar small" aria-hidden="true"><?= profile_visual($u) ?></span>
-                                            <div><strong><a href="<?= BASE_URL ?>/admin/user/<?= (int)$u['id'] ?>"><?= e($u['full_name']) ?></a></strong><small><?= e($u['email']) ?></small></div>
+                                            <div><strong><a href="<?= BASE_URL ?>/admin/user/<?= (int)$u['id'] ?>"><?= e($u['full_name']) ?></a></strong><small><?= e($u['username']) ?></small></div>
                                         </div>
                                     </td>
                                     <td><span class="pill pill-role"><?= e(role_label($u['role'])) ?></span></td>
@@ -56,7 +56,7 @@ $filters = ['' => 'All', 'customer' => 'Customers', 'vendor' => 'Vendors', 'staf
                                         <?php else: ?>
                                             <?php if ($u['role'] === 'vendor'): ?>
                                                 <a class="btn-outline" href="<?= BASE_URL ?>/admin/vendors">Vendors page</a>
-                                            <?php else: ?>
+                                            <?php elseif (in_array($u['role'], ['staff', 'admin'], true)): ?>
                                                 <button type="button" class="btn-outline" data-role-open data-id="<?= (int)$u['id'] ?>"
                                                         data-name="<?= e($u['full_name']) ?>" data-role="<?= e($u['role']) ?>">Change role</button>
                                             <?php endif; ?>
@@ -90,14 +90,18 @@ $filters = ['' => 'All', 'customer' => 'Customers', 'vendor' => 'Vendors', 'staf
                 <form method="post" action="<?= BASE_URL ?>/admin/users" class="dialog-form" novalidate>
                     <input type="hidden" name="csrf" value="<?= $csrf ?>">
                     <h2 id="add-user-title">Add a staff or admin account</h2>
-                    <p class="sub">Give them the temporary password. They can change it on their account page.</p>
+                    <p class="sub">A temporary password is generated automatically. It expires in 24 hours and must be changed before the account can be used.</p>
+                    <?php if (isset($errors['form'])): ?><div class="alert alert-error" role="alert"><?= e($errors['form']) ?></div><?php endif; ?>
                     <div class="form-grid">
+                        <div class="field full"><label for="nu_username">Username</label>
+                            <input type="text" id="nu_username" name="username" maxlength="32" value="<?= e($old['username']) ?>" <?= err_attr($errors, 'username') ?>>
+                            <p class="field-error"><?= err_text($errors, 'username') ?></p></div>
                         <div class="field"><label for="nu_name">Full name</label>
                             <input type="text" id="nu_name" name="full_name" value="<?= e($old['full_name']) ?>" <?= err_attr($errors, 'full_name') ?>>
                             <p class="field-error"><?= err_text($errors, 'full_name') ?></p></div>
-                        <div class="field"><label for="nu_email">Email</label>
-                            <input type="email" id="nu_email" name="email" value="<?= e($old['email']) ?>" <?= err_attr($errors, 'email') ?>>
-                            <p class="field-error"><?= err_text($errors, 'email') ?></p></div>
+                        <div class="field"><label for="nu_email">Contact email (optional, not a login)</label>
+                            <input type="email" id="nu_email" name="contact_email" value="<?= e($old['contact_email']) ?>" <?= err_attr($errors, 'contact_email') ?>>
+                            <p class="field-error"><?= err_text($errors, 'contact_email') ?></p></div>
                         <div class="field"><label for="nu_phone">Mobile number</label>
                             <input type="tel" id="nu_phone" name="phone" value="<?= e($old['phone']) ?>" <?= err_attr($errors, 'phone') ?>>
                             <p class="field-error"><?= err_text($errors, 'phone') ?></p></div>
@@ -106,9 +110,12 @@ $filters = ['' => 'All', 'customer' => 'Customers', 'vendor' => 'Vendors', 'staf
                                 <option value="staff" <?= $old['role'] === 'staff' ? 'selected' : '' ?>>Staff</option>
                                 <option value="admin" <?= $old['role'] === 'admin' ? 'selected' : '' ?>>Admin</option>
                             </select><p class="field-error"></p></div>
-                        <div class="field full"><label for="nu_pass">Temporary password</label>
-                            <input type="password" id="nu_pass" name="password" autocomplete="new-password" <?= err_attr($errors, 'password') ?>>
-                            <p class="field-error"><?= err_text($errors, 'password') ?></p></div>
+                        <div class="field full"><label for="nu_delivery">Credential handoff</label>
+                            <select id="nu_delivery" name="delivery_method"><option value="handoff" <?= $old['delivery_method'] === 'handoff' ? 'selected' : '' ?>>Administrator handoff</option><option value="email" <?= $old['delivery_method'] === 'email' ? 'selected' : '' ?>>Verified contact email</option></select>
+                            <p class="field-error"><?= err_text($errors, 'delivery_method') ?></p></div>
+                        <p class="full"><label><input type="checkbox" name="contact_verified" value="1" <?= $old['contact_verified'] ? 'checked' : '' ?>> I confirmed the email recipient through an established contact.</label></p>
+                        <div class="field full"><label for="nu_pass">Your administrator password</label>
+                            <input type="password" id="nu_pass" name="admin_password" autocomplete="current-password" required></div>
                     </div>
                     <div class="row">
                         <button class="btn" type="submit">Create account</button>
@@ -127,11 +134,11 @@ $filters = ['' => 'All', 'customer' => 'Customers', 'vendor' => 'Vendors', 'staf
                     <div class="field">
                         <label for="role-select">Role</label>
                         <select id="role-select" name="role">
-                            <option value="customer">Customer</option>
                             <option value="staff">Staff</option>
                             <option value="admin">Admin</option>
                         </select>
                     </div>
+                    <div class="field"><label for="role-admin-password">Your administrator password</label><input id="role-admin-password" name="admin_password" type="password" autocomplete="current-password" required></div>
                     <div class="row">
                         <button class="btn" type="submit">Save role</button>
                         <button class="btn btn-ghost" type="button" data-close>Cancel</button>

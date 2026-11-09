@@ -16,14 +16,7 @@
                     <?php foreach ($pending as $v): ?>
                         <div class="row-item"><span><strong><?= e($v['store_name']) ?></strong><br><small>Applied <?= e(fmt_date($v['created_at'])) ?></small></span>
                             <div class="actions">
-                                <form method="post" action="<?= BASE_URL ?>/admin/vendor_status" class="inline">
-                                    <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="id" value="<?= (int)$v['id'] ?>">
-                                    <button class="btn-outline" name="action" value="approve">Approve</button>
-                                </form>
-                                <button type="button" class="btn-outline danger" data-reason-open data-url="<?= BASE_URL ?>/admin/vendor_status"
-                                        data-id="<?= (int)$v['id'] ?>" data-field="action" data-value="reject"
-                                        data-title="Reject <?= e($v['store_name']) ?>" data-sub="The vendor will see your reason when they try to log in."
-                                        data-confirm="Reject application">Reject</button>
+                                <a class="btn-outline" href="<?= BASE_URL ?>/admin/vendor_application/<?= (int)$v['id'] ?>">Review application</a>
                             </div></div>
                     <?php endforeach; ?>
                 </div>

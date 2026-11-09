@@ -34,6 +34,7 @@ function cart_json_response($message, $type = 'ok', $status = 200, $checkout = f
 
 // URL: /cart
 function cart_index() {
+    require_shopping_access();
     $cart = cart_details();
     if ($cart === false) db_fail();
     render('cart/index', ['title' => 'Your cart', 'cart' => $cart]);
@@ -41,9 +42,14 @@ function cart_index() {
 
 // Form post: add one product to the cart.
 function cart_do_add() {
+    require_shopping_access();
     post_only();
     $id  = (int)post_str('id');
-    $qty = max(1, min(99, (int)post_str('qty')));
+    $quantity = post_str('qty');
+    if (!preg_match('/^[0-9]{1,2}$/D', $quantity) || (int)$quantity < 1) {
+        cart_invalid_quantity();
+    }
+    $qty = (int)$quantity;
 
     $p = product_find($id);
     if ($p === false) db_fail();
@@ -57,13 +63,13 @@ function cart_do_add() {
     $limit = min(99, (int)$p['stock']);
     $type = 'ok';
     if ($want > $limit) {
-        cart_set($id, $limit);
+        if (!cart_set($id, $limit)) db_fail();
         $message = (int)$p['stock'] < 99
             ? 'Only ' . $limit . ' of "' . $p['name'] . '" in stock. Your cart now contains ' . $limit . '.'
             : 'You can have up to 99 of "' . $p['name'] . '" in your cart.';
         $type = 'error';
     } else {
-        cart_set($id, $want);
+        if (!cart_set($id, $want)) db_fail();
         $message = 'Added "' . $p['name'] . '" to your cart.';
     }
     if (cart_wants_json()) cart_json_response($message, $type);
@@ -73,6 +79,7 @@ function cart_do_add() {
 
 // Form post: change quantities, or remove one item (the Remove button sends its product id as "remove").
 function cart_do_update() {
+    require_shopping_access();
     post_only();
     $cart = cart_details();
     if ($cart === false) db_fail();
@@ -80,18 +87,24 @@ function cart_do_update() {
     foreach ($cart['items'] as $item) $available[(int)$item['id']] = (int)$item['stock'];
     $adjusted = false;
     $quantities = $_POST['qty'] ?? [];
-    if (is_array($quantities)) {
+    $remove = post_str('remove');
+    if ($remove !== '') {
+        if (!cart_remove((int)$remove)) db_fail();
+    } else {
+        if (!is_array($quantities)) cart_invalid_quantity();
+        foreach ($quantities as $quantity) {
+            if (!is_string($quantity) || !preg_match('/^[0-9]{1,2}$/D', $quantity) || (int)$quantity < 1) {
+                cart_invalid_quantity();
+            }
+        }
         foreach ($quantities as $id => $q) {
             $productId = (int)$id;
-            if (!isset($available[$productId]) || !is_scalar($q)) continue;
-            $quantity = max(1, min(99, (int)$q));
+            if (!isset($available[$productId])) continue;
+            $quantity = (int)$q;
             $saved = min($quantity, $available[$productId]);
             $adjusted = $adjusted || $saved !== $quantity;
-            cart_set($productId, $saved);
+            if (!cart_set($productId, $saved)) db_fail();
         }
-    }
-    if (post_str('remove') !== '') {
-        cart_remove((int)post_str('remove'));
     }
     if (cart_wants_json()) {
         cart_json_response(
@@ -108,4 +121,11 @@ function cart_do_update() {
     if (post_str('intent') === 'checkout') redirect('/order/checkout');
     notice('Cart quantities and totals saved.');
     redirect('/cart');
+}
+
+function cart_invalid_quantity() {
+    $message = 'Enter a whole-number quantity from 1 to 99, without decimals. Your saved cart has not changed.';
+    if (cart_wants_json()) cart_json_response($message, 'error', 422);
+    notice($message, 'error');
+    back_to('/cart');
 }

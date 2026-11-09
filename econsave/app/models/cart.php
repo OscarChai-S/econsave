@@ -1,5 +1,46 @@
 <?php
-// Model: the shopping cart. It lives in the session as [product id => quantity].
+// Model: the shopping cart.
+
+function cart_merge($userId, $items) {
+    if (!$items) return true;
+    if (!db_begin()) return false;
+    foreach ($items as $id => $qty) {
+        $ok = db_query(
+            "INSERT INTO cart_items (user_id, product_id, qty)
+             SELECT ?, id, LEAST(99, stock, ?) FROM products WHERE id = ? AND status = 'live' AND stock > 0
+             ON DUPLICATE KEY UPDATE qty = LEAST(99, cart_items.qty + VALUES(qty))",
+            'iii', [(int)$userId, max(1, min(99, (int)$qty)), (int)$id]
+        );
+        if (!$ok) { db_rollback(); return false; }
+    }
+    if (db_commit()) return true;
+    db_rollback();
+    return false;
+}
+
+function cart_restore() {
+    $userId = (int)($_SESSION['user']['id'] ?? 0);
+    $ownerId = (int)($_SESSION['cart_owner_id'] ?? 0);
+    if (!$userId) {
+        if ($ownerId) unset($_SESSION['cart'], $_SESSION['cart_owner_id'], $_SESSION['cart_draft_revision']);
+        return true;
+    }
+    if (!can_buy($_SESSION['user']['role'])) {
+        unset($_SESSION['cart'], $_SESSION['cart_owner_id'], $_SESSION['cart_draft_revision']);
+        return true;
+    }
+    if (!$ownerId && !cart_merge($userId, cart_raw())) return false;
+    $rows = db_query('SELECT product_id, qty FROM cart_items WHERE user_id = ? ORDER BY product_id', 'i', [$userId]);
+    if ($rows === false) return false;
+    $cart = [];
+    foreach ($rows as $row) $cart[(int)$row['product_id']] = (int)$row['qty'];
+    if ($ownerId !== $userId || $cart !== cart_raw() || !isset($_SESSION['cart_draft_revision'])) {
+        $_SESSION['cart_draft_revision'] = bin2hex(random_bytes(8));
+    }
+    $_SESSION['cart'] = $cart;
+    $_SESSION['cart_owner_id'] = $userId;
+    return true;
+}
 
 function cart_raw() {
     return $_SESSION['cart'] ?? [];
@@ -10,13 +51,20 @@ function cart_count() {
 }
 
 function cart_add($id, $qty) {
-    $cart = cart_raw();
-    $cart[(int)$id] = min(99, ($cart[(int)$id] ?? 0) + $qty);
-    $_SESSION['cart'] = $cart;
-    $_SESSION['cart_draft_revision'] = bin2hex(random_bytes(8));
+    return cart_set($id, (cart_raw()[(int)$id] ?? 0) + $qty);
 }
 
 function cart_set($id, $qty) {
+    $id = (int)$id;
+    $qty = max(0, min(99, (int)$qty));
+    $userId = (int)($_SESSION['user']['id'] ?? 0);
+    if ($userId) {
+        $ok = $qty > 0
+            ? db_query('INSERT INTO cart_items (user_id, product_id, qty) VALUES (?, ?, ?)
+                        ON DUPLICATE KEY UPDATE qty = VALUES(qty)', 'iii', [$userId, $id, $qty])
+            : db_query('DELETE FROM cart_items WHERE user_id = ? AND product_id = ?', 'ii', [$userId, $id]);
+        if (!$ok) return false;
+    }
     $cart = cart_raw();
     if ($qty <= 0) {
         unset($cart[(int)$id]);
@@ -25,15 +73,19 @@ function cart_set($id, $qty) {
     }
     $_SESSION['cart'] = $cart;
     $_SESSION['cart_draft_revision'] = bin2hex(random_bytes(8));
+    return true;
 }
 
 function cart_remove($id) {
-    cart_set($id, 0);
+    return cart_set($id, 0);
 }
 
 function cart_clear() {
+    $userId = (int)($_SESSION['user']['id'] ?? 0);
+    if ($userId && !db_query('DELETE FROM cart_items WHERE user_id = ?', 'i', [$userId])) return false;
     $_SESSION['cart'] = [];
     $_SESSION['cart_draft_revision'] = bin2hex(random_bytes(8));
+    return true;
 }
 
 function cart_delivery_fee($subtotal) {
@@ -52,7 +104,7 @@ function cart_details() {
     foreach ($raw as $id => $qty) {
         $p = $products[(int)$id] ?? null;
         if (!$p || $p['status'] !== 'live') {      // product was removed or archived meanwhile
-            cart_remove($id);
+            if (!cart_remove($id)) return false;
             continue;
         }
         $p['qty']   = (int)$qty;

@@ -98,8 +98,11 @@ function product_archive($id) {
     return db_query("UPDATE products SET status = 'archived' WHERE id = ?", 'i', [(int)$id]);
 }
 
-function product_set_stock($id, $stock) {
-    return db_query('UPDATE products SET stock = ? WHERE id = ?', 'ii', [(int)$stock, (int)$id]);
+function product_adjust_stock($id, $change) {
+    return db_query(
+        "UPDATE products SET stock = stock + ? WHERE id = ? AND stock + ? BETWEEN 0 AND 99999 AND status IN ('live', 'draft')",
+        'iii', [(int)$change, (int)$id, (int)$change]
+    );
 }
 
 // $vendorId: null = every product, number = that vendor's products

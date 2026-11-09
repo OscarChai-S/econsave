@@ -2,7 +2,7 @@
     <div class="wrap console">
         <?php $panel = 'admin'; $here = 'vendors'; require APP_PATH . '/views/partials/panel_nav.php'; ?>
         <div class="console-main">
-            <div class="console-head"><div><h1>Vendors</h1><p class="sub">Approve new stores, or suspend them with a reason.</p></div></div>
+            <div class="console-head"><div><h1>Vendors</h1><p class="sub">Manage existing accounts. Pending accounts here are legacy registrations awaiting review.</p></div><a class="btn" href="<?= BASE_URL ?>/admin/vendor_applications">Review new applications</a></div>
             <?php if (!$vendors): ?>
                 <div class="box empty-box"><p>No vendors have signed up yet.</p></div>
             <?php else: ?>
@@ -13,7 +13,7 @@
                         <?php foreach ($vendors as $v): ?>
                             <tr>
                                 <td><div class="user-cell"><span class="avatar small" aria-hidden="true"><?= e(initial_of($v['store_name'])) ?></span>
-                                    <div><strong><?= e($v['store_name']) ?></strong><small><?= e($v['full_name']) ?> · <?= e($v['email']) ?></small></div></div></td>
+                                    <div><strong><?= e($v['store_name']) ?></strong><small><?= e($v['full_name']) ?> · <?= e($v['username']) ?></small></div></div></td>
                                 <td><?= e($v['business_reg_no']) ?></td>
                                 <td><?= (int)$v['product_count'] ?></td>
                                 <td><?= e(fmt_date($v['created_at'])) ?></td>

@@ -2,6 +2,8 @@
 
 Recovery uses PHP `mail()`. Delivery is disabled by default. No SMTP credentials or external email account are included.
 
+Email self-service is for customers. Vendors/staff use administrator-reviewed username access requests; administrators have peer-admin and explicitly configured owner recovery. See [account-system.md](account-system.md) for these flows, administrator notifications and local owner recovery. A sender/support address does not grant access to other accounts or enable privileged email login.
+
 ## Configure the web runtime
 
 1. Apply database migration `005` if `password_reset_tokens` is missing. Fresh installations already include it.
