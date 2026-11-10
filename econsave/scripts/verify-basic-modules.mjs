@@ -197,27 +197,27 @@ try {
     const portReservation = net.createServer();
     const webPort = await listen(portReservation);
     await close(portReservation);
-    base = `http://127.0.0.1:${webPort}/econsave`;
+    base = `http://127.0.0.1:${webPort}/web-based/econsave`;
     Object.assign(environment, {
-        ECONSAVE_RESET_MAIL_ENABLED: '1', ECONSAVE_MAIL_FROM: 'verify-sender@example.test', ECONSAVE_PUBLIC_URL: base,
+        ECONSAVE_RESET_MAIL_ENABLED: '1', ECONSAVE_MAIL_MODE: 'php', ECONSAVE_MAIL_FROM: 'verify-sender@example.test', ECONSAVE_PUBLIC_URL: base,
         ECONSAVE_PUBLIC_DIR: path.join(root, 'public'), TMP: temporary, TEMP: temporary,
         ECONSAVE_OWNER_ADMIN_ID: '2', ECONSAVE_OWNER_RECOVERY_EMAIL: 'verify-owner@example.test',
     });
     const router = path.join(temporary, 'router.php');
     writeFileSync(router, `<?php
 $requestPath = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-if ($requestPath !== '/econsave' && !str_starts_with($requestPath, '/econsave/')) { http_response_code(404); exit; }
+if ($requestPath !== '/web-based/econsave' && !str_starts_with($requestPath, '/web-based/econsave/')) { http_response_code(404); exit; }
 $publicDirectory = realpath(getenv('ECONSAVE_PUBLIC_DIR'));
-$asset = realpath($publicDirectory . substr($requestPath, strlen('/econsave')));
+$asset = realpath($publicDirectory . substr($requestPath, strlen('/web-based/econsave')));
 $assetTypes = ['css' => 'text/css', 'js' => 'text/javascript', 'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp', 'svg' => 'image/svg+xml', 'ico' => 'image/x-icon'];
-if ((str_starts_with($requestPath, '/econsave/assets/') || str_starts_with($requestPath, '/econsave/uploads/products/'))
+if ((str_starts_with($requestPath, '/web-based/econsave/assets/') || str_starts_with($requestPath, '/web-based/econsave/uploads/products/'))
     && $asset && is_file($asset) && str_starts_with($asset, $publicDirectory . DIRECTORY_SEPARATOR)
     && isset($assetTypes[strtolower(pathinfo($asset, PATHINFO_EXTENSION))])) {
     header('Content-Type: ' . $assetTypes[strtolower(pathinfo($asset, PATHINFO_EXTENSION))]);
     readfile($asset);
     return;
 }
-$_GET['url'] = trim(substr($requestPath, strlen('/econsave')), '/');
+$_GET['url'] = trim(substr($requestPath, strlen('/web-based/econsave')), '/');
 require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
 `);
     const mailOptions = ['-d', 'SMTP=127.0.0.1', '-d', `smtp_port=${smtpPort}`];
@@ -264,6 +264,7 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     check(registration.status === 302, 'member registration succeeds');
     const registered = query('SELECT * FROM users WHERE email = ?', [email])[0];
     const memberId = Number(registered.id);
+    query('UPDATE users SET email_verified_at=UTC_TIMESTAMP() WHERE id=?', [memberId]);
     check(registered.role === 'customer' && registered.password_hash !== 'VerifyBasic7!'
         && /^\$2[aby]\$/.test(registered.password_hash), 'member passwords are hashed and role is Customer');
     check((await member.login(email)).status === 302, 'member can log in');
@@ -282,6 +283,7 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
         roles[role] = { id: Number(fixture.id), client, email: fixtureEmail, username: `${role}-${suffix}` };
     }
     const admin = roles.admin.client;
+    query("UPDATE users SET email_verified_at=UTC_TIMESTAMP() WHERE role='customer'");
     for (const [role, client] of [['member', member], ['staff', roles.staff.client], ['vendor', roles.vendor.client]]) {
         check((await client.request(`/admin/user/${memberId}`)).status === 403, `${role} cannot view administrator member details`);
     }
@@ -500,8 +502,11 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
         check(response.text.includes(guidance), `email validation explains how to correct ${invalidEmail}`);
     }
     const navigationPage = await member.request(`/product/detail/${productId}`);
-    check(navigationPage.text.includes('Back to shop') && navigationPage.text.includes('class="brand-name"'),
-        'customer has a visible brand fallback and explicit back navigation');
+    const brandMarkup = existsSync(path.join(root, 'public/assets/images/logo.png'))
+        ? `<img src="${base}/assets/images/logo.png" alt="Econsave">`
+        : '<span class="brand-name">Econsave</span>';
+    check(navigationPage.text.includes('Back to shop') && navigationPage.text.includes(brandMarkup),
+        'customer has a visible brand and explicit back navigation');
     check((await roles.vendor.client.request('/vendor/products')).text.includes('Back to vendor centre'),
         'vendor subpages have explicit back navigation');
 
@@ -560,6 +565,7 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     check((await oldPasswordClient.login(email)).status === 200
         && (await oldPasswordClient.login(email, 'ChangedBasic8!')).status === 302, 'updated password replaces the old login password');
     const recovery = new Client();
+    messages.length = 0;
     await recovery.request('/auth/forgot');
     const requestedReset = await recovery.request('/auth/forgot', { email });
     assert.equal(requestedReset.status, 200);
@@ -616,11 +622,11 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     const failedDelivery = await recovery.request('/auth/forgot', { email });
     check(failedDelivery.text.includes('If an eligible account matches')
         && query('SELECT used_at FROM password_reset_tokens WHERE user_id = ?', [memberId])[0].used_at !== null
-        && serverOutput.includes('PHP mail did not accept a message'), 'failed mail transport invalidates link and records a generic diagnostic');
+        && serverOutput.includes('transport did not accept a message'), 'failed mail transport invalidates link and records a generic diagnostic');
     const disabled = spawnSync(php, [path.join(root, 'scripts/check-reset-mail.php')], {
-        env: { ...environment, ECONSAVE_RESET_MAIL_ENABLED: '0' }, encoding: 'utf8',
+        env: { ...environment, ECONSAVE_MAIL_MODE: 'disabled', ECONSAVE_RESET_MAIL_ENABLED: '0' }, encoding: 'utf8',
     });
-    check(disabled.status === 1 && disabled.stderr.includes('ECONSAVE_RESET_MAIL_ENABLED'), 'CLI probe explains disabled reset configuration');
+    check(disabled.status === 1 && disabled.stderr.includes('disabled'), 'CLI probe explains disabled reset configuration');
     const insecure = spawnSync(php, [path.join(root, 'scripts/check-reset-mail.php')], {
         env: { ...environment, ECONSAVE_PUBLIC_URL: 'http://example.test/econsave' }, encoding: 'utf8',
     });
@@ -640,7 +646,7 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
         if (/^[a-f0-9]{32}\.(jpg|png|webp)$/.test(name) && !initialPhotos.has(name)) rmSync(path.join(photoDirectory, name), { force: true });
     }
     for (const name of productFiles) {
-        if (/^[a-f0-9]{16}\.(jpg|png|webp)$/.test(name) && !initialProducts.has(name)) rmSync(path.join(productDirectory, name), { force: true });
+        if (/^[a-f0-9]{16,32}\.(jpg|png|webp)$/.test(name) && !initialProducts.has(name)) rmSync(path.join(productDirectory, name), { force: true });
     }
     for (const name of [database, upgradeDatabase, accountUpgradeDatabase]) {
         assert.match(name, /^econsave_verify_[a-f0-9]{12}(_upgrade|_accounts)?$/);

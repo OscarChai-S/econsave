@@ -9,6 +9,29 @@ function order_statuses() {
 // $ship = name, phone, address, city, postcode, slot, payment.  Returns [order number or null, error or null].
 function order_create($userId, $ship, $items, $subtotal, $delivery, $total) {
     if (!db_begin()) return [null, db_error_message()];
+    $lockedItems = [];
+    $liveSubtotal = 0.0;
+    usort($items, function ($first, $second) { return (int)$first['id'] <=> (int)$second['id']; });
+    foreach ($items as $item) {
+        $rows = db_query('SELECT * FROM products WHERE id = ? FOR UPDATE', 'i', [(int)$item['id']]);
+        $live = $rows[0] ?? null;
+        if (!$live || $live['status'] !== 'live' || (int)$item['qty'] < 1 || (int)$item['qty'] > 99 || (int)$live['stock'] < (int)$item['qty']
+            || (int)round((float)$live['price'] * 100) !== (int)round((float)$item['price'] * 100)) {
+            db_rollback();
+            return [null, 'A product price, availability or stock changed. Review your cart before placing the order again.'];
+        }
+        $live['qty'] = (int)$item['qty'];
+        $lockedItems[] = $live;
+        $liveSubtotal += (float)$live['price'] * $live['qty'];
+    }
+    $liveDelivery = cart_delivery_fee($liveSubtotal);
+    if (!$lockedItems || (int)round($subtotal * 100) !== (int)round($liveSubtotal * 100)
+        || (int)round($delivery * 100) !== (int)round($liveDelivery * 100)
+        || (int)round($total * 100) !== (int)round(($liveSubtotal + $liveDelivery) * 100)) {
+        db_rollback();
+        return [null, 'Your cart total changed. Review your cart and try again.'];
+    }
+    $items = $lockedItems;
 
     $ok = db_query(
         "INSERT INTO orders (user_id, order_no, status, subtotal, delivery_fee, total, ship_name, ship_phone,

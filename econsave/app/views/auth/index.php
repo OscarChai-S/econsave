@@ -43,13 +43,14 @@
 
                         <button class="btn" type="submit">Log in</button>
                         <p><a href="<?= BASE_URL ?>/auth/forgot">Forgot your password?</a> · <a href="<?= BASE_URL ?>/support">Get help</a></p>
+                        <p>Want to sell on Econsave? <a href="<?= BASE_URL ?>/vendor/apply">Become a vendor</a>.</p>
                     </form>
                 </div>
 
                 <!-- CREATE ACCOUNT -->
                 <div class="panel <?= $isReg ? 'is-active' : '' ?>" id="panel-register">
                     <h1>Create customer account</h1>
-                    <p class="sub">Shop groceries and save your orders. To sell, create a customer account first, then apply to become a vendor.</p>
+                    <p class="sub">Shop groceries and save your orders. Want to sell? <a href="<?= BASE_URL ?>/vendor/apply">Apply to become a vendor</a> without creating a customer account.</p>
 
                     <?php if (!empty($regErrors['form'])): ?>
                         <div class="alert alert-error" role="alert"><?= e($regErrors['form']) ?></div>

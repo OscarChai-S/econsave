@@ -73,10 +73,23 @@ $action = BASE_URL . ($editing ? '/sell/edit/' . (int)$product['id'] : '/sell');
                     <p class="field-error"><?= err_text($errors, 'description') ?></p>
                 </div>
                 <div class="field full">
-                    <label for="sl_photo">Photo <?= $editing && !empty($product['image']) ? '(leave empty to keep the current one)' : '(optional)' ?></label>
-                    <input type="file" id="sl_photo" name="photo" accept="image/jpeg,image/png,image/webp" <?= err_attr($errors, 'photo') ?>>
-                    <p class="hint">JPG, PNG or WebP, up to 2 MB.</p>
+                    <label for="sl_photo">Add product photos (optional)</label>
+                    <input type="file" id="sl_photo" name="photos[]" multiple accept="image/jpeg,image/png,image/webp" <?= err_attr($errors, 'photo') ?>>
+                    <input type="hidden" name="images_revision" value="<?= e(product_images_revision($images)) ?>">
+                    <p class="hint">Up to six photos per product. JPG, PNG or WebP, 2 MB each, up to 6,000 pixels per side and 24 megapixels. The cover appears in the shop; remaining photos follow their position.</p>
                     <p class="field-error"><?= err_text($errors, 'photo') ?></p>
+                    <?php if ($images): ?>
+                        <fieldset><legend>Current product photos</legend><div class="image-editor">
+                        <?php foreach ($images as $position => $photo): ?>
+                            <div>
+                                <img src="<?= BASE_URL ?>/uploads/products/<?= e(rawurlencode(basename($photo['filename']))) ?>" width="120" height="90" alt="Product photo <?= $position + 1 ?>">
+                                <label><input type="radio" name="cover_image" value="<?= e($photo['filename']) ?>" <?= $position === 0 ? 'checked' : '' ?>> Cover</label>
+                                <label>Position <input type="number" name="image_order[<?= e($photo['filename']) ?>]" value="<?= $position ?>" min="0" max="99" step="1"></label>
+                                <label><input type="checkbox" name="remove_images[]" value="<?= e($photo['filename']) ?>"> Remove</label>
+                            </div>
+                        <?php endforeach; ?>
+                        </div></fieldset>
+                    <?php endif; ?>
                 </div>
                 <?php foreach (['brand' => 'Brand', 'origin' => 'Country or region of origin', 'ingredients' => 'Ingredients and allergens', 'storage' => 'Storage instructions'] as $key => $label): ?>
                     <div class="field full">
@@ -125,7 +138,7 @@ $action = BASE_URL . ($editing ? '/sell/edit/' . (int)$product['id'] : '/sell');
         <?php if (!$listings): ?>
             <p class="empty">No listings yet.</p>
         <?php else: ?>
-            <div class="table-wrap">
+            <div class="table-wrap sell-recent-table">
                 <table class="table">
                     <thead><tr><th>Product</th><th>Price</th><th>Stock</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead>
                     <tbody>

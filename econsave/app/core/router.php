@@ -4,6 +4,14 @@
 function route() {
     //  'controller/action' => ['controller file (without .php)', 'function name']
     $routes = [
+        'account/verification'  => ['verification', 'verification_index'],
+        'account/verify'        => ['verification', 'verification_verify'],
+        'admin/outbox'          => ['verification', 'verification_outbox'],
+        'reviews/save'          => ['customer_reviews', 'customer_reviews_save'],
+        'reviews/withdraw'      => ['customer_reviews', 'customer_reviews_withdraw'],
+        'order/document'        => ['order', 'order_document'],
+        'admin/customer_reviews' => ['customer_reviews', 'customer_reviews_admin'],
+        'admin/customer_review_moderate' => ['customer_reviews', 'customer_reviews_moderate'],
         'home/index'            => ['home',     'home_index'],
 
         'auth/login'            => ['auth',     'auth_login'],

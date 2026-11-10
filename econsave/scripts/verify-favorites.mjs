@@ -207,6 +207,7 @@ try {
         VALUES ('first_favorites', 'First Favorites', ?, '0123456789', ?)`, [firstEmail, passwordHash]).id);
     const secondId = Number(query(`INSERT INTO users (username, full_name, email, phone, password_hash)
         VALUES ('second_favorites', 'Second Favorites', ?, '0123456789', ?)`, [secondEmail, passwordHash]).id);
+    query("UPDATE users SET email_verified_at=UTC_TIMESTAMP() WHERE role='customer'");
     query(`INSERT INTO users (username, full_name, email, phone, password_hash, role)
         VALUES ('staff_favorites', 'Favorites Staff', 'staff-favorites@example.test', '0123456789', ?, 'staff')`, [passwordHash]);
     const productId = Number(query(`INSERT INTO products (category_id, name, description, price, unit, stock)
@@ -222,10 +223,10 @@ try {
     });
     const port = reservation.address().port;
     await new Promise(resolve => reservation.close(resolve));
-    base = `http://127.0.0.1:${port}/econsave`;
+    base = `http://127.0.0.1:${port}/web-based/econsave`;
     const router = path.join(temporary, 'router.php');
     writeFileSync(router, `<?php
-$_GET['url'] = trim(substr(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), strlen('/econsave')), '/');
+$_GET['url'] = trim(substr(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), strlen('/web-based/econsave')), '/');
 require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
 `);
     server = spawn(php, ['-d', `session.save_path=${temporary}`, '-S', `127.0.0.1:${port}`, router], {

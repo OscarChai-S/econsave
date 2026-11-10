@@ -63,10 +63,12 @@ function account_provision($data, $role, $adminPassword, $applicationId = null) 
             db_rollback();
             return ['ok' => false, 'error' => 'This application is no longer awaiting review.'];
         }
-        $applicants = db_query('SELECT status, role FROM users WHERE id = ? FOR UPDATE', 'i', [$application['applicant_user_id']]);
-        if (!$applicants || $applicants[0]['role'] !== 'customer' || $applicants[0]['status'] !== 'active') {
-            db_rollback();
-            return ['ok' => false, 'error' => 'The applicant must have an active customer account.'];
+        if ($application['applicant_user_id'] !== null) {
+            $applicants = db_query('SELECT status, role FROM users WHERE id = ? FOR UPDATE', 'i', [$application['applicant_user_id']]);
+            if (!$applicants || $applicants[0]['role'] !== 'customer' || $applicants[0]['status'] !== 'active') {
+                db_rollback();
+                return ['ok' => false, 'error' => 'The linked customer account must be active.'];
+            }
         }
         $data = array_replace($data, [
             'full_name' => $application['contact_name'], 'phone' => $application['contact_phone'],

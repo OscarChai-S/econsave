@@ -24,10 +24,10 @@ function auth_login() {
         if ($identifierError) $errors['identifier'] = $identifierError;
         if ($password === '') $errors['password'] = 'Enter your password.';
         if (!$errors) {
-            $user = user_find_for_login($old['identifier']);
-            if ($user === false) {
-                $errors['form'] = db_error_message();
-            } elseif ($user && password_verify($password, $user['password_hash'])) {
+            [$user, $loginProblem] = login_password_check($old['identifier'], $password);
+            if ($loginProblem) {
+                $errors['form'] = $loginProblem;
+            } elseif ($user) {
                 if ($user['status'] === 'suspended') {
                     $errors['form'] = 'This account has been suspended.'
                         . (!empty($user['suspend_reason']) ? ' Reason: ' . $user['suspend_reason'] : '')
@@ -91,7 +91,9 @@ function auth_register() {
                 if ($byEmail) $errors['email'] = 'This email is already registered. Try logging in.';
                 if (!$errors) {
                     if (user_create_customer($old['full_name'], $old['username'], $old['email'], $phone, password_hash($password, PASSWORD_DEFAULT))) {
-                        $_SESSION['flash'] = 'Customer account created. You can log in now.';
+                        $newUserId = db_insert_id();
+                        verification_issue($newUserId);
+                        $_SESSION['flash'] = 'Customer account created. Log in to verify your email before checkout. Your cart and Favorites are available immediately.';
                         redirect('/auth/login');
                     }
                     $errors['form'] = db_last_errno() === 1062 ? 'That username or email is already registered.' : db_error_message();

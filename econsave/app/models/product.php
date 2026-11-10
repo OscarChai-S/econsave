@@ -2,10 +2,12 @@
 // Model: products.
 
 function product_select() {
-    return 'SELECT p.*, c.slug AS category_slug, c.name AS category_name, u.store_name AS vendor_store
+    return "SELECT p.*, c.slug AS category_slug, c.name AS category_name, u.store_name AS vendor_store,
+            (SELECT COUNT(*) FROM customer_reviews r WHERE r.product_id = p.id AND r.status = 'visible') AS rating_count,
+            (SELECT AVG(r.rating) FROM customer_reviews r WHERE r.product_id = p.id AND r.status = 'visible') AS rating_average
             FROM products p
             JOIN categories c ON c.id = p.category_id
-            LEFT JOIN users u ON u.id = p.vendor_id';
+            LEFT JOIN users u ON u.id = p.vendor_id";
 }
 
 function product_find($id) {

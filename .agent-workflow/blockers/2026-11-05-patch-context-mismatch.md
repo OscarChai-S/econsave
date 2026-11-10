@@ -1,5 +1,26 @@
 # Patch rejected because a context line did not match
 
+## Recurrence: customer features
+
+- Date: 2026-11-10.
+- Symptom: a final logging hunk with a placeholder heading failed context validation, rejecting the whole multi-file PDF patch.
+- Recovery: confirmed that the PDF file had not been created, then reapplied the implementation without the placeholder hunk. Use exact known context for logging updates and keep unrelated log edits separate.
+
+- A later documentation hunk expected the old migration range while another task had already updated it to 012. That multi-file patch also failed atomically. Re-read the small affected section and apply narrower changes anchored to stable headings.
+
+- The database table-count sentence changed again during the next patch. Removed that unnecessary hunk and anchored the four table additions to an unchanged existing row; the scoped patch succeeded.
+
+- A recovery-document update assumed a shortened heading and failed atomically. Inspect the actual small heading/paragraph first; use the exact existing paragraph for the replacement.
+
+## Recurrence: public vendor application
+
+- Date: 2026-11-10.
+- Symptom: `apply_patch verification failed: Failed to find expected lines` in the authentication template.
+- Cause: a redundant unchanged hunk appeared after an edit anchored later in the file.
+- Impact: the multi-file patch did not apply; a symbol search confirmed the original application guards and schema remained.
+- Recovery: omit the redundant hunk and apply focused backend and template patches separately.
+- A later documentation batch expected the old setup header, but concurrent customer-feature work had already advanced it to migrations `001` through `012`. The rejected batch made no partial edits. Refreshed the short anchors and retained the concurrent schema changes before retrying the documentation patch.
+
 - Date: 2026-11-05.
 - Context: refine the interpretation text generated for a completed Q-learning notebook after inspecting its measured plots.
 - Symptom: `apply_patch verification failed: Failed to find expected lines` for a hunk that expected an f-string prefix on an ordinary string literal.

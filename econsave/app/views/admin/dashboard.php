@@ -3,6 +3,7 @@
         <?php $panel = 'admin'; $here = 'dashboard'; require APP_PATH . '/views/partials/panel_nav.php'; ?>
         <div class="console-main">
             <div class="console-head"><div><h1>Dashboard</h1><p class="sub">The whole marketplace at a glance.</p></div></div>
+            <p><a href="<?= BASE_URL ?>/admin/customer_reviews">Moderate customer reviews</a><?php if (MAIL_MODE === 'local' && APP_ENVIRONMENT === 'development' && mail_local_request()): ?> · <a href="<?= BASE_URL ?>/admin/outbox">Test email capture</a><?php endif; ?></p>
             <div class="stats">
                 <?php foreach ($stats as $label => $value): ?>
                     <div class="stat"><span><?= e($label) ?></span><strong><?= e($value) ?></strong></div>

@@ -10,14 +10,14 @@ function provisioning_applications() {
     require_role(['admin']);
     $status = get_str('status');
     if (!in_array($status, ['submitted', 'approved', 'rejected', 'withdrawn'], true)) $status = 'submitted';
-    $applications = db_query('SELECT a.*, u.username AS applicant_username FROM vendor_applications a JOIN users u ON u.id = a.applicant_user_id WHERE a.status = ? ORDER BY a.id DESC LIMIT 200', 's', [$status]);
+    $applications = db_query('SELECT a.*, u.username AS applicant_username FROM vendor_applications a LEFT JOIN users u ON u.id = a.applicant_user_id WHERE a.status = ? ORDER BY a.id DESC LIMIT 200', 's', [$status]);
     if ($applications === false) db_fail();
     render('admin/vendor_applications', ['title' => 'Vendor applications', 'applications' => $applications, 'status' => $status]);
 }
 
 function provisioning_application($id = '', $errors = []) {
     require_role(['admin']);
-    $rows = ctype_digit((string)$id) ? db_query('SELECT a.*, u.username AS applicant_username FROM vendor_applications a JOIN users u ON u.id = a.applicant_user_id WHERE a.id = ?', 'i', [(int)$id]) : [];
+    $rows = ctype_digit((string)$id) ? db_query('SELECT a.*, u.username AS applicant_username FROM vendor_applications a LEFT JOIN users u ON u.id = a.applicant_user_id WHERE a.id = ?', 'i', [(int)$id]) : [];
     if ($rows === false) db_fail();
     if (!$rows) { home_not_found(); return; }
     $events = db_query('SELECT event_type, reason, created_at FROM account_security_events WHERE application_id = ? ORDER BY id DESC', 'i', [(int)$id]);

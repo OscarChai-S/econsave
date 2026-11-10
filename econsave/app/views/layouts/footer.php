@@ -3,6 +3,8 @@
     <div class="wrap">
         <nav aria-label="Help and orders">
             <a href="<?= BASE_URL ?>/support">Help and support</a>
+            <span aria-hidden="true"> · </span>
+            <a href="<?= BASE_URL ?>/vendor/apply">Become a vendor</a>
             <?php if (!empty($_SESSION['user']) && can_buy($_SESSION['user']['role'])): ?>
                 <span aria-hidden="true"> · </span>
                 <a href="<?= BASE_URL ?>/order/history">My orders</a>

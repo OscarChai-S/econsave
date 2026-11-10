@@ -118,17 +118,20 @@ function heart_icon() {
 // Saves an uploaded product photo. Returns [file name or null, error message or null].
 function save_product_image($file) {
     if (empty($file) || $file['error'] === UPLOAD_ERR_NO_FILE) return [null, null];
+    if (!is_scalar($file['error'] ?? null) || !is_string($file['tmp_name'] ?? null) || !is_uploaded_file($file['tmp_name'])) return [null, 'The photo could not be uploaded.'];
     if ($file['error'] !== UPLOAD_ERR_OK) return [null, 'The photo could not be uploaded. Try a smaller file.'];
     if ($file['size'] > 2 * 1024 * 1024) return [null, 'The photo must be 2 MB or smaller.'];
 
     $info  = @getimagesize($file['tmp_name']);
     $types = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'];
-    if (!$info || !isset($types[$info[2]])) return [null, 'Use a JPG, PNG or WebP photo.'];
+    if (!$info || !isset($types[$info[2]]) || $info[0] > 6000 || $info[1] > 6000 || $info[0] * $info[1] > 24000000) return [null, 'Use a JPG, PNG or WebP photo up to 6,000 pixels per side and 24 megapixels.'];
+    $mimeTypes = [IMAGETYPE_JPEG => 'image/jpeg', IMAGETYPE_PNG => 'image/png', IMAGETYPE_WEBP => 'image/webp'];
+    if ((new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']) !== $mimeTypes[$info[2]]) return [null, 'Use a valid JPG, PNG or WebP photo.'];
 
     $dir = dirname(APP_PATH) . '/public/uploads/products';
     if (!is_dir($dir)) @mkdir($dir, 0775, true);
-    $name = bin2hex(random_bytes(8)) . '.' . $types[$info[2]];
-    if (!move_uploaded_file($file['tmp_name'], $dir . '/' . $name)) return [null, 'The photo could not be saved.'];
+    $name = bin2hex(random_bytes(16)) . '.' . $types[$info[2]];
+    if (!@move_uploaded_file($file['tmp_name'], $dir . '/' . $name)) return [null, 'The photo could not be saved.'];
     return [$name, null];
 }
 
@@ -267,11 +270,12 @@ function panel_links($panel) {
             ['Dashboard',        '/staff',            'dashboard'],
             ['Fulfilment board', '/staff/orders',     'orders'],
             ['Inventory',        '/staff/inventory',  'inventory'],
-            ['Product reviews',  '/staff/reviews',    'reviews'],
+            ['Listing approval', '/staff/reviews',    'reviews'],
         ],
         'admin' => [
             ['Dashboard',        '/admin',            'dashboard'],
             ['Products',         '/admin/products',   'products'],
+            ['Customer reviews', '/admin/customer_reviews', 'customer_reviews'],
             ['Orders',           '/admin/orders',     'orders'],
             ['Users',            '/admin/users',      'users'],
             ['Vendors',          '/admin/vendors',    'vendors'],

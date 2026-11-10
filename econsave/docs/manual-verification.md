@@ -1,6 +1,6 @@
 # Basic modules: manual verification
 
-For the revised account rules and new account-specific acceptance cases, use [account-system.md](account-system.md). The legacy email-format login cases below apply to customer email identifiers; privileged users now require usernames. Public vendor registration is replaced by an authenticated customer application and administrator provisioning.
+For the revised account rules and new account-specific acceptance cases, use [account-system.md](account-system.md). The legacy email-format login cases below apply to customer email identifiers; privileged users now require usernames. Vendor requests use the public `/vendor/apply` page without requiring login or a customer account, followed by administrator provisioning.
 
 Use this checklist to review the profile-photo, administrator member-detail and password-recovery changes, together with the existing Section 4.3 shopping flows. The assignment's **Member** role is called **Customer** in this application.
 

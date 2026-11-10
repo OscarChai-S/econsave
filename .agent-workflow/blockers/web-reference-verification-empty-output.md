@@ -110,6 +110,12 @@ When authoritative external references are necessary to a later task, first veri
 
 ## Recurrence: stylesheet character encoding
 
+## Recurrence: PDF dependency verification
+
+- Date: 2026-11-10.
+- Symptom: official TCPDF/PHP documentation searches returned no visible content or reference identifiers.
+- Recovery: inspect the installed TCPDF package metadata and implementation, then verify generated PDF bytes, extracted content and rendered pages locally. Do not claim external documentation verification.
+
 - Date: 2026-11-06.
 - Context: verify stylesheet decoding rules while diagnosing garbled CSS-generated icons.
 - Observable symptom: a focused W3C CSS syntax search returned no visible content or source identifiers.
