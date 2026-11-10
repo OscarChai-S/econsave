@@ -1,5 +1,4 @@
 <?php
-// The Sell page: vendors and admins can list, edit and remove products.
 
 function sell_units() {
     return ['each', 'per kg', 'per 500 g', 'per 10 pcs', 'per pack', 'per bunch', 'per loaf', 'per litre'];
@@ -7,10 +6,10 @@ function sell_units() {
 
 // Checks who is using the page and returns that user's row from the database.
 function sell_user() {
-    require_role(['vendor', 'admin']);
+    require_role(['vendor']);
     $me = user_find($_SESSION['user']['id']);
     if ($me === false) db_fail();
-    if (!$me || $me['status'] === 'suspended') redirect('/auth/logout');
+    if (!$me || $me['role'] !== 'vendor' || $me['status'] === 'suspended') redirect('/auth/logout');
     return $me;
 }
 

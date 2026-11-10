@@ -196,9 +196,8 @@ function role_home($role) {
     return $home[$role] ?? '/';
 }
 
-// Vendors and admins can use the Sell page. (Staff review products and manage stock instead.)
 function can_sell($role) {
-    return in_array($role, ['vendor', 'admin'], true);
+    return $role === 'vendor';
 }
 
 function can_buy($role) {
@@ -216,28 +215,6 @@ function require_shopping_access() {
     }
     home_forbidden(['customer']);
     exit;
-}
-
-function page_back_link($view, $role) {
-    $links = [
-        'shop/index' => ['Home', '/'],
-        'category/view' => ['shop', '/shop'],
-        'product/detail' => ['shop', '/shop'],
-        'cart/index' => ['shop', '/shop'],
-        'favorites/index' => ['shop', '/shop'],
-        'order/checkout' => ['cart', '/cart'],
-        'order/view' => ['my orders', '/order/history'],
-        'admin/user' => ['users', '/admin/users'],
-        'vendor/order' => ['store orders', '/vendor/orders'],
-        'sell/index' => [$role === 'vendor' ? 'my products' : 'products', $role === 'vendor' ? '/vendor/products' : '/admin/products'],
-        'sell/edit' => [$role === 'vendor' ? 'my products' : 'products', $role === 'vendor' ? '/vendor/products' : '/admin/products'],
-    ];
-    if ($view === 'order/view' && in_array($role, ['staff', 'admin'], true)) {
-        return ['orders', $role === 'staff' ? '/staff/orders' : '/admin/orders'];
-    }
-    if (isset($links[$view])) return $links[$view];
-    if ($view === 'home/index' || $view === $role . '/dashboard') return null;
-    return [$role === 'customer' ? 'Home' : strtolower(panel_name($role)), role_home($role)];
 }
 
 function email_validation_error($email) {
@@ -264,7 +241,6 @@ function panel_links($panel) {
             ['Dashboard',        '/vendor',           'dashboard'],
             ['My products',      '/vendor/products',  'products'],
             ['Store orders',     '/vendor/orders',    'orders'],
-            ['Sell a product',   '/sell',             'sell'],
         ],
         'staff' => [
             ['Dashboard',        '/staff',            'dashboard'],
@@ -283,7 +259,6 @@ function panel_links($panel) {
             ['Account access requests', '/admin/recovery_requests', 'recovery'],
             ['Categories',       '/admin/categories', 'categories'],
             ['Support inbox',    '/support/inbox',    'support'],
-            ['Sell a product',   '/sell',             'sell'],
         ],
     ];
     return $links[$panel] ?? [];
@@ -307,7 +282,7 @@ function menu_links($role) {
     $out[] = ['My account', '/account'];
     if ($role === 'customer') $out[] = ['Apply to sell', '/vendor/apply'];
     if (can_buy($role)) $out[] = ['My orders', '/order/history'];
-    $out[] = ['Settings', '/settings'];
+    $out[] = ['Colour vision', '/settings'];
     return $out;
 }
 

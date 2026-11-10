@@ -1,5 +1,15 @@
 # Browser form actions can return stale state around navigation
 
+## Vendor listing cleanup recurrence
+
+- Date: 2026-11-10.
+- Context: inspect the product editor, then return to the create-listing page for responsive verification.
+- Symptom: clicking the top Sell link returned successfully, but the subsequent accessibility/DOM reads and screenshot still showed `Edit product`, and the current URL remained the edit route.
+- Impact: that snapshot could not verify the create-listing layout.
+- Cause: unconfirmed navigation/readiness behavior; no application change was made on this evidence alone.
+- Recovery: checked the actual URL, navigated directly to the already observed `/sell` route, and verified the new heading and absence of the aside. Desktop and 390-pixel checks then passed without horizontal document overflow.
+- Prevention: verify the actual route and heading before attributing layout measurements to a destination page; use a fresh navigation to an observed route when a link action leaves the prior page visible.
+
 - Date: 2026-11-06.
 - Context: verify the listed-issue fixes against disposable accounts served by the acceptance harness's browser mode.
 - Intended action: log in through the browser and inspect customer checkout and staff inventory.

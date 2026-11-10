@@ -1,5 +1,24 @@
 # Discover the application configuration path before searching
 
+## Recurrence: browser-comment form cleanup
+
+- Date: 2026-11-10.
+- Context: locate authentication validation and verification coverage for the requested interface edits.
+- Exact error: searching the presumed `tests` directory returned `The system cannot find the file specified. (os error 2)`.
+- Impact: application matches remained available, but verification discovery needed a separate pass.
+- Cause: this repository keeps acceptance harnesses under `scripts`, and has no `tests` directory.
+- Recovery: discovered existing `scripts/*.mjs` files with `rg --files` and inspected those harnesses.
+- Prevention: discover verification paths first; use `scripts` for this repository.
+
+## Recurrence: unique cart count investigation
+
+- Date: 2026-11-10.
+- Context: locate cart count rendering, then investigate broader acceptance failures.
+- Exact errors: wildcard path arguments `app/views/layout*` and `app/helpers*` returned `The filename, directory name, or volume label syntax is incorrect. (os error 123)`; searching the presumed `app/core/auth.php` returned `The system cannot find the file specified. (os error 2)`.
+- Impact: those paths were not searched, requiring targeted follow-up discovery.
+- Recovery: searched existing directories for `cart_count` and `data-cart-count`, and inspected the actual authentication controller. `rg --files app/core` confirmed the core filenames.
+- Prevention: discover paths before naming them, pass existing directories to `rg`, and use `-g` for filename filters rather than literal wildcard paths.
+
 ## Recurrence: public vendor application layout
 
 - Date: 2026-11-10.
@@ -66,3 +85,13 @@
 - Recovery: use the root directory inventory and existing-file discovery; prepare a PR description from the actual changes and verification scripts.
 - Prevention: check optional configuration paths with `Test-Path` or discover them with `rg --files --hidden` before reading or passing them as search roots.
 - A subsequent notebook-incident search repeated the quoted-path wildcard error (`os error 123`). The existing PowerShell-glob guidance applies: pass `.agent-workflow/blockers` as the search root and select dates with `-g '2026-11-05-*.md'`; do not put the wildcard in a path argument.
+
+## Recurrence: registration-only email verification
+
+- Date: 2026-11-10.
+- Context: locate verification rules before moving them into account creation.
+- Symptoms: `rg` reported missing `routes` and `config` directories (`os error 2`) and an invalid literal `README*` path (`os error 123`).
+- Cause: conventional directory names and shell wildcard expansion were assumed before file discovery.
+- Impact: that search was incomplete; application-file matches were still returned.
+- Recovery: used `rg --files --hidden`, confirmed configuration under `app/config`, and scoped subsequent searches to existing paths.
+- Prevention: discover optional paths first and select filenames using `rg -g` rather than wildcard path arguments.

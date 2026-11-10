@@ -3,7 +3,6 @@
 function customer_reviews_save() {
     require_role(['customer']);
     post_only();
-    customer_verification_required();
     $productId = (int)post_str('product_id');
     $product = product_find($productId);
     if ($product === false) db_fail();

@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { verifyAccountMigration, verifyAccountFlows } from './account-checks.mjs';
+import { verifySupportInbox } from './admin-support-checks.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const php = process.env.ECONSAVE_PHP || (process.platform === 'win32' ? 'C:\\xampp\\php\\php.exe' : 'php');
@@ -197,7 +198,11 @@ try {
     const portReservation = net.createServer();
     const webPort = await listen(portReservation);
     await close(portReservation);
-    base = `http://127.0.0.1:${webPort}/web-based/econsave`;
+    const pathProbe = spawnSync(php, ['-r', 'require getenv("ECONSAVE_APP_CONFIG"); echo parse_url(BASE_URL, PHP_URL_PATH);'], { env: environment, encoding: 'utf8', windowsHide: true });
+    assert.equal(pathProbe.status, 0, pathProbe.stderr);
+    const applicationPath = pathProbe.stdout;
+    assert.match(applicationPath, /^\/[a-z0-9/_-]+$/i);
+    base = `http://127.0.0.1:${webPort}${applicationPath}`;
     Object.assign(environment, {
         ECONSAVE_RESET_MAIL_ENABLED: '1', ECONSAVE_MAIL_MODE: 'php', ECONSAVE_MAIL_FROM: 'verify-sender@example.test', ECONSAVE_PUBLIC_URL: base,
         ECONSAVE_PUBLIC_DIR: path.join(root, 'public'), TMP: temporary, TEMP: temporary,
@@ -206,18 +211,18 @@ try {
     const router = path.join(temporary, 'router.php');
     writeFileSync(router, `<?php
 $requestPath = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-if ($requestPath !== '/web-based/econsave' && !str_starts_with($requestPath, '/web-based/econsave/')) { http_response_code(404); exit; }
+if ($requestPath !== '${applicationPath}' && !str_starts_with($requestPath, '${applicationPath}/')) { http_response_code(404); exit; }
 $publicDirectory = realpath(getenv('ECONSAVE_PUBLIC_DIR'));
-$asset = realpath($publicDirectory . substr($requestPath, strlen('/web-based/econsave')));
+$asset = realpath($publicDirectory . substr($requestPath, strlen('${applicationPath}')));
 $assetTypes = ['css' => 'text/css', 'js' => 'text/javascript', 'png' => 'image/png', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'webp' => 'image/webp', 'svg' => 'image/svg+xml', 'ico' => 'image/x-icon'];
-if ((str_starts_with($requestPath, '/web-based/econsave/assets/') || str_starts_with($requestPath, '/web-based/econsave/uploads/products/'))
+if ((str_starts_with($requestPath, '${applicationPath}/assets/') || str_starts_with($requestPath, '${applicationPath}/uploads/products/'))
     && $asset && is_file($asset) && str_starts_with($asset, $publicDirectory . DIRECTORY_SEPARATOR)
     && isset($assetTypes[strtolower(pathinfo($asset, PATHINFO_EXTENSION))])) {
     header('Content-Type: ' . $assetTypes[strtolower(pathinfo($asset, PATHINFO_EXTENSION))]);
     readfile($asset);
     return;
 }
-$_GET['url'] = trim(substr($requestPath, strlen('/web-based/econsave')), '/');
+$_GET['url'] = trim(substr($requestPath, strlen('${applicationPath}')), '/');
 require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
 `);
     const mailOptions = ['-d', 'SMTP=127.0.0.1', '-d', `smtp_port=${smtpPort}`];
@@ -264,7 +269,11 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     check(registration.status === 302, 'member registration succeeds');
     const registered = query('SELECT * FROM users WHERE email = ?', [email])[0];
     const memberId = Number(registered.id);
-    query('UPDATE users SET email_verified_at=UTC_TIMESTAMP() WHERE id=?', [memberId]);
+    const signupToken = messages.at(-1)?.match(/account\/verify\?token=([a-f0-9]{64})/)?.[1];
+    assert.ok(signupToken, 'registration sends a signup verification link');
+    await member.request(`/account/verify?token=${signupToken}`);
+    await member.request('/account/verify');
+    check((await member.request('/account/verify', {})).text.includes('Email verified.'), 'member completes signup verification before login');
     check(registered.role === 'customer' && registered.password_hash !== 'VerifyBasic7!'
         && /^\$2[aby]\$/.test(registered.password_hash), 'member passwords are hashed and role is Customer');
     check((await member.login(email)).status === 302, 'member can log in');
@@ -350,26 +359,29 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     const productName = `Verification produce ${suffix}`;
     const productForm = new FormData();
     for (const [key, value] of Object.entries({
-        csrf: admin.csrf, name: productName, category_id: '1', price: '3.50', unit: 'each',
+        csrf: roles.vendor.client.csrf, name: productName, category_id: '1', price: '3.50', unit: 'each',
         stock: '10', description: 'Verification product', action: 'publish',
     })) productForm.set(key, value);
     productForm.set('photo', new Blob([png], { type: 'image/png' }), 'product.png');
-    check((await admin.request('/sell', productForm)).status === 302, 'administrator can create a product with a photo');
+    check((await roles.vendor.client.request('/sell', productForm)).status === 302, 'vendor can submit a product with a photo');
     const product = query('SELECT * FROM products WHERE name = ?', [productName])[0];
     assert.ok(product);
     const productId = Number(product.id);
     productFiles.add(product.image);
     check(existsSync(path.join(productDirectory, product.image)), 'product photo is saved');
     const updatedName = `Updated produce ${suffix}`;
-    check((await admin.request(`/sell/edit/${productId}`, {
+    check((await roles.vendor.client.request(`/sell/edit/${productId}`, {
         name: updatedName, category_id: '1', price: '4.25', unit: 'each', stock: '9',
         description: 'Updated verification product', action: 'publish',
-    })).status === 302, 'administrator can update product details');
+    })).status === 302, 'vendor can update its product details');
+    check(query('SELECT status FROM products WHERE id = ?', [productId])[0].status === 'pending',
+        'vendor product changes wait for approval');
+    assert.equal((await roles.staff.client.request('/staff/review', { id: String(productId), decision: 'approve' })).status, 302);
     check((await admin.request(`/admin/products?q=${suffix}`)).text.includes(updatedName)
         && (await member.request(`/shop?q=${suffix}`)).text.includes(updatedName)
         && (await member.request(`/product/detail/${productId}`)).text.includes(updatedName), 'product listing, details and basic searching work');
     check((await member.request(`/sell/edit/${productId}`)).status === 403
-        && (await roles.vendor.client.request(`/sell/edit/${productId}`)).status === 404, 'product administration and vendor ownership stay protected');
+        && (await admin.request(`/sell/edit/${productId}`)).status === 403, 'only the owning vendor can edit the product');
     check((await roles.staff.client.request('/staff')).status === 200
         && (await roles.vendor.client.request('/vendor')).status === 200, 'existing staff and vendor dashboards remain accessible');
 
@@ -398,6 +410,10 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     check((await roles.staff.client.request('/sell')).status === 403
         && (await roles.staff.client.request('/sell', { name: 'Disallowed listing' })).status === 403,
     'staff cannot sell through GET or POST');
+    check((await admin.request('/sell')).status === 403
+        && (await admin.request('/sell', { name: 'Disallowed house listing' })).status === 403
+        && (await admin.request('/sell/archive', { id: String(productId) })).status === 403,
+    'administrator cannot access selling endpoints through GET or POST');
 
     const vendorProductName = `Vendor verification ${suffix}`;
     check((await roles.vendor.client.request('/sell', {
@@ -412,23 +428,32 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
         name: impersonationName, category_id: '1', price: '2.50', unit: 'each', stock: '20',
         description: 'Must not be published', action: 'publish', vendor_id: String(roles.vendor.id),
     });
-    check(impersonation.status === 200 && impersonation.text.includes('cannot publish as a vendor')
+    check(impersonation.status === 403
         && query('SELECT id FROM products WHERE name = ?', [impersonationName]).length === 0,
     'administrator cannot create a listing attributed to a vendor');
-    const reassignment = await admin.request(`/sell/edit/${productId}`, {
+    const houseProduct = query('SELECT id FROM products WHERE vendor_id IS NULL LIMIT 1')[0];
+    assert.ok(houseProduct);
+    const reassignment = await admin.request(`/sell/edit/${houseProduct.id}`, {
         name: updatedName, category_id: '1', price: '4.25', unit: 'each', stock: '9',
         description: 'Updated verification product', action: 'publish', vendor_id: String(roles.vendor.id),
     });
-    check(reassignment.status === 200
-        && query('SELECT vendor_id FROM products WHERE id = ?', [productId])[0].vendor_id === null,
-    'administrator cannot reassign a house listing to a vendor');
+    check(reassignment.status === 403
+        && query('SELECT vendor_id FROM products WHERE id = ?', [houseProduct.id])[0].vendor_id === null
+        && (await roles.vendor.client.request(`/sell/edit/${houseProduct.id}`)).status === 404,
+    'house listings cannot be edited or reassigned through Sell');
     check((await admin.request(`/sell/edit/${vendorProduct.id}`)).status === 403
         && (await admin.request(`/sell/edit/${vendorProduct.id}`, {
             name: 'Disallowed vendor edit', category_id: '1', price: '2.50', unit: 'each', stock: '20', action: 'publish',
         })).status === 403
         && query('SELECT status FROM products WHERE id = ?', [vendorProduct.id])[0].status === 'pending',
     'administrator cannot edit or publish a vendor-owned listing through Sell');
-    check(!(await admin.request('/sell')).text.includes('id="sl_vendor"'), 'administrator listing form has no vendor selector');
+    for (const route of ['/admin', '/admin/products', '/admin/users', '/vendor', '/vendor/products', '/staff/inventory', '/support/inbox']) {
+        const adminPage = await admin.request(route);
+        check(adminPage.status === 200 && !/href="[^"]*\/sell(?:[/"?])/.test(adminPage.text)
+            && !adminPage.text.includes('id="nav"') && !adminPage.text.includes('class="nav-toggle"')
+            && !adminPage.text.includes('page-navigation'),
+        `administrator ${route} has no selling links, header navigation or back strip`);
+    }
     check(!(await admin.request('/vendor/products')).text.includes(`/sell/edit/${vendorProduct.id}`),
         'administrator vendor overview does not offer vendor editing');
     await roles.staff.client.request('/staff/restock', { id: String(vendorProduct.id), direction: 'add', quantity: '3' });
@@ -505,15 +530,20 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     const brandMarkup = existsSync(path.join(root, 'public/assets/images/logo.png'))
         ? `<img src="${base}/assets/images/logo.png" alt="Econsave">`
         : '<span class="brand-name">Econsave</span>';
-    check(navigationPage.text.includes('Back to shop') && navigationPage.text.includes(brandMarkup),
-        'customer has a visible brand and explicit back navigation');
-    check((await roles.vendor.client.request('/vendor/products')).text.includes('Back to vendor centre'),
-        'vendor subpages have explicit back navigation');
+    check(!navigationPage.text.includes('page-navigation') && navigationPage.text.includes(brandMarkup),
+        'customer keeps the visible brand without the redundant back strip');
+    const vendorPage = await roles.vendor.client.request('/vendor/products');
+    check(!vendorPage.text.includes('page-navigation') && vendorPage.text.includes('id="nav"')
+        && vendorPage.text.includes(`href="${base}/sell"`),
+        'vendor navigation and selling remain available without the back strip');
+
+    await verifySupportInbox({ Client, query, check, admin, roles, suffix, base });
 
     assert.equal((await member.request('/cart/add', { id: String(productId), qty: '1', back: '/cart' })).status, 302);
     const updatedCart = await member.request('/cart/update', { [`qty[${productId}]`]: '2' }, { headers: { Accept: 'application/json' } });
     const cart = JSON.parse(updatedCart.text);
-    check(cart.count === 2 && cart.subtotal === 8.5, 'cart add and quantity updates calculate totals');
+    check(cart.count === 1 && cart.items[0].qty === 2 && cart.subtotal === 8.5,
+        'cart counts unique products while quantity updates calculate totals');
     assert.equal((await member.request('/account/address_save', {
         id: '0', label: 'Verification home', recipient: 'Updated Member', phone: '0123456789',
         line: '123 Verification Street', city: 'Kuala Lumpur', postcode: '50000',
@@ -521,11 +551,31 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     const checkout = await member.request('/order/checkout');
     check(checkout.text.includes('class="summary summary-static checkout-summary"'), 'checkout summary scrolls normally rather than sticking');
     const addressId = checkout.text.match(/name="address_id" value="(\d+)"/)?.[1];
-    const window = checkout.text.match(/<option value="([^"]+)" data-date="([^"]+)" data-time=/);
-    assert.ok(addressId && window);
-    const placed = await member.request('/order/checkout', { address_id: addressId, date: window[2], slot: window[1], payment: 'cod' });
-    check(placed.status === 302 && placed.headers.get('location').includes('/order/view/'), 'checkout creates an order without real payment');
+    const deliveryDate = checkout.text.match(/id="co_date" name="date" value="([^"]+)"/)?.[1];
+    assert.ok(addressId && deliveryDate);
+    check(!checkout.text.includes('name="slot"') && !checkout.text.includes('Delivery time'),
+        'checkout offers a delivery date without a delivery time selection');
+    for (const invalidDate of ['', '2000-01-01', '2099-01-01', 'not-a-date']) {
+        const rejected = await member.request('/order/checkout', { address_id: addressId, date: invalidDate, payment: 'cod' });
+        check(rejected.status === 200 && rejected.text.includes('Choose an available delivery date.')
+            && query('SELECT * FROM orders WHERE user_id = ?', [memberId]).length === 0,
+        `checkout rejects an unavailable delivery date (${invalidDate || 'empty'}) without creating an order`);
+    }
+    const addressChange = await member.request('/order/checkout', {
+        address_id: addressId, date: deliveryDate, payment: 'bank', intent: 'address',
+    });
+    const resumedCheckout = await member.request('/order/checkout');
+    check(addressChange.status === 302 && addressChange.headers.get('location').includes('/account?next=checkout#addresses')
+        && resumedCheckout.text.includes(`id="co_date" name="date" value="${deliveryDate}"`)
+        && resumedCheckout.text.includes('value="bank" checked'),
+    'changing the delivery address preserves the requested date and payment without a time selection');
+    const placed = await member.request('/order/checkout', { address_id: addressId, date: deliveryDate, payment: 'cod' });
+    check(placed.status === 302 && placed.headers.get('location').includes('/order/view/'), 'checkout creates an order without a delivery time or real payment');
     const order = query('SELECT * FROM orders WHERE user_id = ?', [memberId])[0];
+    const savedDeliveryDate = new Date(`${deliveryDate}T12:00:00Z`);
+    const expectedDelivery = `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][savedDeliveryDate.getUTCDay()]}, ${savedDeliveryDate.getUTCDate()} ${savedDeliveryDate.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })} ${savedDeliveryDate.getUTCFullYear()}`;
+    check(order.delivery_slot === expectedDelivery,
+        'the order saves the requested delivery date without assigning a time');
     check(Number(order.total) === 13.5
         && Number(query('SELECT stock FROM products WHERE id = ?', [productId])[0].stock) === 7
         && (await member.request('/cart')).text.includes('Your cart is empty'), 'order saves correct totals, reduces stock and empties cart');
@@ -547,7 +597,14 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
             process.stdin.once('data', () => { clearTimeout(expiry); process.stdin.pause(); resolve(); });
         });
     }
-    assert.equal((await admin.request('/sell/archive', { id: String(productId), back: '/admin/products' })).status, 302);
+    for (const role of ['staff', 'vendor', 'customer']) {
+        check((await roles[role].client.request('/admin/product_archive', { id: String(productId) })).status === 403,
+            `${role} cannot use administrator product moderation`);
+    }
+    check((await admin.request('/admin/product_archive', { id: String(productId), csrf: 'invalid' })).status === 403
+        && query('SELECT status FROM products WHERE id = ?', [productId])[0].status === 'live',
+        'administrator product moderation requires CSRF protection');
+    assert.equal((await admin.request('/admin/product_archive', { id: String(productId), back: '/admin/products' })).status, 302);
     check(query('SELECT status FROM products WHERE id = ?', [productId])[0].status === 'archived'
         && (await member.request(`/product/detail/${productId}`)).status === 404
         && (await member.request(`/order/view/${order.order_no}`)).text.includes(updatedName), 'product removal archives it and preserves order details');

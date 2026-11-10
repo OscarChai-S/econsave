@@ -1,5 +1,30 @@
 # Impeccable directory detector omits PHP templates
 
+## Delivery time selection removal, November 10, 2026
+
+- The once-per-task scan of the changed checkout, order detail and support templates plus the shared JavaScript returned `[]` with exit code 0.
+- JavaScript is supported; PHP templates remain outside the detector's coverage.
+- Recovery: independently verified the five changed PHP files with `php -l` and used isolated rendered HTTP checks for date-only checkout, date validation, address-change continuation and saved order dates.
+- Prevention: keep detector output scoped to supported JavaScript and use PHP syntax and rendered-page assertions for templates.
+
+## Admin navigation and support filter recurrence, November 10, 2026
+
+- Context: scan the changed admin/vendor/header/support templates, shared stylesheet and navigation JavaScript.
+- Symptom: the detector exits 1 with the same four existing stylesheet warnings: side accent, rounded top accent and two layout transitions. PHP templates still have no detector coverage.
+- Impact: this scan cannot independently validate the PHP controls or provide a clean stylesheet baseline.
+- Recovery: all eleven changed PHP files pass `php -l`; JavaScript syntax checks pass. Use isolated HTTP acceptance checks and browser inspection for selling authorization, navigation and support filtering. Preserve the existing unrelated CSS.
+- Verified outcome: all 246 basic/account acceptance checks and 19 stylesheet encoding checks passed. Desktop and 390-pixel browser checks confirmed working filters, admin navigation removal and no horizontal document overflow.
+- Prevention: distinguish pre-existing detector warnings from new rules, and pair mechanical scans with rendered PHP checks.
+
+## Browser-comment cleanup verification
+
+- Date: 2026-11-10.
+- Context: run the required mechanical scan over changed authentication, favorites, preferences, and navigation files.
+- Symptom: the scan returned `[]` with exit code 0; PHP targets remain outside supported scanner coverage.
+- Impact: the clean scan validates only the supported application JavaScript target.
+- Recovery: independently checked all six changed PHP files with `php -l`, verified rendered routes through HTTP assertions, and inspected the affected screens and native validation popups in the browser at desktop and phone widths.
+- Prevention: report supported-file coverage accurately and retain PHP syntax plus rendered-page verification.
+
 ## Customer features recurrence, November 10, 2026
 
 - The final mechanical scan returned exit 1 with four warnings in existing shared CSS: a side accent, a rounded top accent and two layout-property transitions. These rules are outside the customer-feature edits; baseline source confirms the existing styling.

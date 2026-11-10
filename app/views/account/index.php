@@ -12,7 +12,7 @@ $full = (count($addresses) >= MAX_ADDRESSES);
                 <h1><?= e($me['full_name']) ?></h1>
                 <p class="lead"><span class="pill pill-role"><?= e(role_label($me['role'])) ?></span> <?= e($me['username']) ?></p>
                 <?php if ($me['role'] === 'customer'): ?>
-                    <p><a href="<?= BASE_URL ?>/account/verification"><?= $me['email_verified_at'] ? 'Manage verified email' : 'Verify your email for checkout' ?></a> · <a href="<?= BASE_URL ?>/favorites">My Favorites</a> · <a href="<?= BASE_URL ?>/vendor/apply">Apply to sell on Econsave</a></p>
+                    <p><a href="<?= BASE_URL ?>/account/verification">Manage email</a> · <a href="<?= BASE_URL ?>/favorites">My Favorites</a> · <a href="<?= BASE_URL ?>/vendor/apply">Apply to sell on Econsave</a></p>
                 <?php endif; ?>
             </div>
         </div>

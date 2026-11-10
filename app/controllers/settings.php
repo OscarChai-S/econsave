@@ -12,5 +12,5 @@ function settings_modes() {
 
 // URL: /settings  (any logged-in user)
 function settings_index() {
-    render('settings/index', ['title' => 'Settings', 'modes' => settings_modes()]);
+    render('settings/index', ['title' => 'Colour vision', 'modes' => settings_modes()]);
 }

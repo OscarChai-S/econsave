@@ -149,7 +149,25 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     }
     assert.ok(ready, serverOutput);
     await first.login(firstEmail);
-    await first.request('/cart/add', { id: String(productId), qty: '2' });
+    const addedCart = JSON.parse((await first.request('/cart/add', { id: String(productId), qty: '2' }, true)).text);
+    check(addedCart.count === 1 && addedCart.items.length === 1
+        && addedCart.items[0].id === productId && addedCart.items[0].qty === 2 && addedCart.subtotal === 8.5,
+    'multiple units of one product count as one cart item while totals include every unit');
+    const repeatedCart = JSON.parse((await first.request('/cart/add', { id: String(productId), qty: '1' }, true)).text);
+    check(repeatedCart.count === 1 && repeatedCart.items.length === 1 && repeatedCart.items[0].qty === 3,
+        'adding the same product again updates its quantity without increasing the item count');
+    const distinctCart = JSON.parse((await first.request('/cart/add', { id: String(extraId), qty: '2' }, true)).text);
+    check(distinctCart.count === 2 && distinctCart.items.length === 2 && distinctCart.subtotal === 14.75,
+        'different products in the same category count separately regardless of their quantities');
+    const distinctCartPage = (await first.request('/cart')).text;
+    check(/data-cart-count aria-label="2 items"[^>]*>2<\/span>/.test(distinctCartPage)
+        && distinctCartPage.includes('data-cart-description>2 items in your cart.')
+        && distinctCartPage.match(/<tr data-cart-item\b/g)?.length === 2,
+    'the rendered cart badge, description and rows agree on the unique product count');
+    const removedCart = await first.cart({ remove: String(extraId) });
+    check(removedCart.count === 1 && removedCart.items.length === 1 && removedCart.items[0].qty === 3,
+        'removing a product reduces the unique item count while preserving other quantities');
+    await first.cart({ [`qty[${productId}]`]: '2' });
     check(Number(query('SELECT qty FROM cart_items WHERE user_id = ? AND product_id = ?', [firstId, productId])[0].qty) === 2,
         'adding a product saves its quantity to the account immediately');
     check(Number(query('SELECT stock FROM products WHERE id = ?', [productId])[0].stock) === 9,
@@ -161,7 +179,9 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
         'logout preserves saved items in the database');
     const returning = new Client();
     await returning.login(firstEmail);
-    check((await returning.cart()).count === 2, 'a fresh session restores the cart after login');
+    const restoredCart = await returning.cart();
+    check(restoredCart.count === 1 && restoredCart.items[0].qty === 2,
+        'a fresh session restores the unique item count and quantity after login');
     await first.login(secondEmail);
     check((await first.cart()).count === 0, 'another account on the same browser has its own empty cart');
     await first.request('/auth/logout');
@@ -170,12 +190,15 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     check(query('SELECT * FROM cart_items WHERE user_id = ?', [secondId]).length === 0,
         'guest shopping does not modify the previously signed-in account');
     await first.login(firstEmail);
-    check((await first.cart()).count === 3, 'guest items merge with the saved cart at login');
-    check((await returning.cart()).count === 3, 'another active session reloads the latest saved cart');
+    const mergedCart = await first.cart();
+    check(mergedCart.count === 1 && mergedCart.items[0].qty === 3, 'guest items merge with the saved cart at login');
+    const reloadedCart = await returning.cart();
+    check(reloadedCart.count === 1 && reloadedCart.items[0].qty === 3, 'another active session reloads the latest saved cart');
     await first.cart({ [`qty[${productId}]`]: '4' });
     await first.request('/auth/logout');
     await first.login(firstEmail);
-    check((await first.cart()).count === 4, 'quantity edits survive logout and login');
+    const editedCart = await first.cart();
+    check(editedCart.count === 1 && editedCart.items[0].qty === 4, 'quantity edits survive logout and login');
     await first.cart({ remove: String(productId) });
     await first.request('/auth/logout');
     await first.login(firstEmail);
@@ -184,7 +207,10 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     phpRun('session_save_path(getenv("CART_SESSION_PATH")); session_id(getenv("CART_SESSION_ID")); session_start();'
         + '$_SESSION["cart"] = [(int)getenv("CART_PRODUCT_ID") => 2]; unset($_SESSION["cart_owner_id"]); session_write_close();',
     '', { CART_SESSION_PATH: temporary, CART_SESSION_ID: first.cookie.split('=')[1], CART_PRODUCT_ID: String(productId) });
-    check((await first.cart()).count === 2 && (await first.cart()).count === 2,
+    const upgradedCart = await first.cart();
+    const upgradedCartAgain = await first.cart();
+    check(upgradedCart.count === 1 && upgradedCart.items[0].qty === 2
+        && upgradedCartAgain.count === 1 && upgradedCartAgain.items[0].qty === 2,
         'an existing session cart is upgraded once without duplicating items');
     query('UPDATE products SET stock = 1 WHERE id = ?', [productId]);
     check((await first.request('/cart')).text.includes('Only 1 in stock'),
@@ -196,9 +222,9 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     });
     const checkout = await first.request('/order/checkout');
     const addressId = checkout.text.match(/name="address_id" value="(\d+)"/)?.[1];
-    const delivery = checkout.text.match(/<option value="([^"]+)" data-date="([^"]+)" data-time=/);
+    const delivery = checkout.text.match(/id="co_date" name="date" value="([^"]+)"/);
     assert.ok(addressId && delivery, checkout.text);
-    const orderData = { address_id: addressId, slot: delivery[1], date: delivery[2], payment: 'cod' };
+    const orderData = { address_id: addressId, date: delivery[1], payment: 'cod' };
     query(`CREATE TRIGGER reject_cart_clear BEFORE DELETE ON cart_items FOR EACH ROW
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Cart verification failure'`);
     const failedOrder = await first.request('/order/checkout', orderData);
@@ -222,7 +248,9 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     await first.request('/auth/login');
     await first.request('/cart/add', { id: String(extraId), qty: '5' });
     await first.login(firstEmail);
-    check((await first.cart()).count === 99, 'merging guest quantities respects the 99-item limit');
+    const limitedCart = await first.cart();
+    check(limitedCart.count === 1 && limitedCart.items[0].qty === 99,
+        'merging guest quantities respects the 99-unit limit per product');
     query("UPDATE users SET password_hash = 'invalidated-for-verification' WHERE id = ?", [firstId]);
     check((await first.request('/cart')).text.includes('Your cart is empty')
         && Number(query('SELECT qty FROM cart_items WHERE user_id = ?', [firstId])[0].qty) === 99,

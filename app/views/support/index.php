@@ -9,7 +9,7 @@
         <div class="help-topics">
             <h2>Shopping with Econsave</h2>
             <details open><summary>How much is delivery?</summary><p>Delivery is <?= money(DELIVERY_FEE) ?> for orders below <?= money(FREE_DELIVERY_FROM) ?>, and free from <?= money(FREE_DELIVERY_FROM) ?>. Your cart shows the full total before checkout.</p></details>
-            <details><summary>How do delivery windows work?</summary><p>Choose a dated window at checkout. Windows close one hour before they start. This is a requested delivery time, not a reserved delivery slot. The store team handles fulfilment.</p></details>
+            <details><summary>How do I choose a delivery date?</summary><p>Choose an available date at checkout. Your requested date is saved with the order. The store team handles fulfilment.</p></details>
             <details><summary>Can I shop without an account?</summary><p>Yes. Browse and add items to your cart first. Log in when you are ready to checkout so your delivery address and order can be saved.</p></details>
             <details><summary>Can I change or cancel an order?</summary><p>You can cancel from My orders while the order is still waiting to be packed. Once packing starts, send an order help request.</p></details>
             <details><summary>Is a real payment taken?</summary><p>No. This project records your selected payment method with the order. It does not collect card details or take a real payment.</p></details>

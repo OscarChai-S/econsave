@@ -32,12 +32,18 @@ function auth_login() {
                     $errors['form'] = 'This account has been suspended.'
                         . (!empty($user['suspend_reason']) ? ' Reason: ' . $user['suspend_reason'] : '')
                         . ' Please contact Econsave support.';
+                } elseif ($user['role'] === 'customer' && $user['status'] === 'pending') {
+                    session_regenerate_id(true);
+                    $_SESSION['registration_user_id'] = (int)$user['id'];
+                    notice('Verify your email to finish creating your account.');
+                    redirect('/account/verification');
                 } elseif (account_temporary_expired($user)) {
                     $errors['form'] = 'These temporary credentials have expired. Request an administrator reset.';
                 } elseif (can_buy($user['role']) && !$user['must_change_password'] && !cart_merge($user['id'], cart_raw())) {
                     $errors['form'] = db_error_message();
                 } else {
                     session_regenerate_id(true);
+                    unset($_SESSION['registration_user_id']);
                     $_SESSION['user'] = [
                         'id' => $user['id'], 'name' => $user['full_name'], 'username' => $user['username'],
                         'email' => $user['email'], 'contact_email' => $user['contact_email'], 'role' => $user['role'],
@@ -92,9 +98,11 @@ function auth_register() {
                 if (!$errors) {
                     if (user_create_customer($old['full_name'], $old['username'], $old['email'], $phone, password_hash($password, PASSWORD_DEFAULT))) {
                         $newUserId = db_insert_id();
+                        session_regenerate_id(true);
+                        $_SESSION['registration_user_id'] = (int)$newUserId;
                         verification_issue($newUserId);
-                        $_SESSION['flash'] = 'Customer account created. Log in to verify your email before checkout. Your cart and Favorites are available immediately.';
-                        redirect('/auth/login');
+                        notice('Check your email to finish creating your account.');
+                        redirect('/account/verification');
                     }
                     $errors['form'] = db_last_errno() === 1062 ? 'That username or email is already registered.' : db_error_message();
                 }

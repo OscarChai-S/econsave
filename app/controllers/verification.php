@@ -1,25 +1,35 @@
 <?php
 
 function verification_index() {
-    require_role(['customer']);
+    $registration = empty($_SESSION['user']);
+    if ($registration && empty($_SESSION['registration_user_id'])) require_login();
+    if (!$registration) require_role(['customer']);
+    $userId = (int)($registration ? $_SESSION['registration_user_id'] : $_SESSION['user']['id']);
+    $me = user_find($userId);
+    if ($me === false) db_fail();
+    if (!$me || ($registration && ($me['role'] !== 'customer' || $me['status'] !== 'pending'))) {
+        unset($_SESSION['registration_user_id']);
+        $_SESSION['flash'] = 'Log in to continue. Completed accounts do not need another email verification.';
+        redirect('/auth/login');
+    }
     $error = null;
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verify();
         if (post_str('action') === 'email') {
-            $error = verification_change_email((int)$_SESSION['user']['id'], strtolower(post_str('email')), is_string($_POST['current_password'] ?? null) ? $_POST['current_password'] : '');
-            if (!$error) verification_issue((int)$_SESSION['user']['id']);
-        } else {
-            verification_issue((int)$_SESSION['user']['id']);
+            $error = verification_change_email($userId, strtolower(post_str('email')), is_string($_POST['current_password'] ?? null) ? $_POST['current_password'] : '');
+            if (!$error && $registration) verification_issue($userId);
+        } elseif ($registration) {
+            verification_issue($userId);
         }
         if (!$error) {
-            notice('Verification request processed. Eligible requests use the configured email service. Allow 60 seconds between requests; at most five per hour.');
+            notice($registration
+                ? 'Verification request processed. Check your email to finish creating your account. Allow 60 seconds between requests; at most five per hour.'
+                : (post_str('action') === 'email' ? 'Email updated. No further email verification is required.' : 'Your account is already created. No further email verification is required.'));
             redirect('/account/verification');
         }
     }
-    $me = user_find((int)$_SESSION['user']['id']);
-    if ($me === false) db_fail();
     header('Cache-Control: no-store');
-    render('account/verification', ['title' => 'Verify customer email', 'me' => $me, 'error' => $error, 'mailProblem' => mail_problem()]);
+    render('account/verification', ['title' => $registration ? 'Finish creating your account' : 'Customer email', 'me' => $me, 'registration' => $registration, 'error' => $error, 'mailProblem' => $registration ? mail_problem() : null]);
 }
 
 function verification_verify() {
@@ -34,6 +44,7 @@ function verification_verify() {
         csrf_verify();
         $result = verification_consume($_SESSION['email_verification_token'] ?? '');
         unset($_SESSION['email_verification_token']);
+        if ($result) unset($_SESSION['registration_user_id']);
     }
     render('account/verify', ['title' => 'Confirm email verification', 'result' => $result]);
 }

@@ -5,8 +5,8 @@
             <div class="tabs" id="auth-tabs" data-active="<?= $isReg ? 'register' : 'login' ?>">
                 <a href="<?= BASE_URL ?>/auth/login" data-tab="login" data-title="Log in"
                    <?= !$isReg ? 'aria-current="page"' : '' ?>>Log in</a>
-                <a href="<?= BASE_URL ?>/auth/register" data-tab="register" data-title="Create account"
-                   <?= $isReg ? 'aria-current="page"' : '' ?>>Create account</a>
+                <a href="<?= BASE_URL ?>/auth/register" data-tab="register" data-title="Sign up"
+                   <?= $isReg ? 'aria-current="page"' : '' ?>>Sign up</a>
             </div>
 
             <div class="panels">
@@ -14,7 +14,6 @@
                 <!-- LOG IN -->
                 <div class="panel <?= !$isReg ? 'is-active' : '' ?>" id="panel-login">
                     <h1>Log in</h1>
-                    <p class="sub"><?= auth_destination() === '/order/checkout' ? 'Log in to continue checkout. Your basket is saved.' : 'Welcome back. Log in to checkout, manage your account and see your orders.' ?></p>
 
                     <?php if (!empty($flash) && $flash !== 'Log in to continue.'): ?>
                         <div class="alert alert-ok" role="status"><?= e($flash) ?></div>
@@ -27,11 +26,10 @@
                         <input type="hidden" name="csrf" value="<?= $csrf ?>">
 
                         <div class="field">
-                            <label for="login_identifier">Username or customer email</label>
-                            <input type="text" id="login_identifier" name="identifier" autocomplete="username" maxlength="120" autocapitalize="none" spellcheck="false" aria-describedby="login-identifier-hint login_identifier-error"
+                            <label for="login_identifier">Username or email</label>
+                            <input type="text" id="login_identifier" name="identifier" autocomplete="username" maxlength="120" autocapitalize="none" spellcheck="false" aria-describedby="login_identifier-error"
                                    value="<?= e($loginOld['identifier']) ?>" <?= err_attr($loginErrors, 'identifier') ?>>
                             <p class="field-error" data-for="identifier" id="login_identifier-error"><?= e($loginErrors['identifier'] ?? '') ?></p>
-                            <p class="hint" id="login-identifier-hint">Customers can use their username or email. Vendors, staff and administrators must use their username.</p>
                         </div>
 
                         <div class="field">
@@ -50,63 +48,59 @@
                 <!-- CREATE ACCOUNT -->
                 <div class="panel <?= $isReg ? 'is-active' : '' ?>" id="panel-register">
                     <h1>Create customer account</h1>
-                    <p class="sub">Shop groceries and save your orders. Want to sell? <a href="<?= BASE_URL ?>/vendor/apply">Apply to become a vendor</a> without creating a customer account.</p>
 
                     <?php if (!empty($regErrors['form'])): ?>
                         <div class="alert alert-error" role="alert"><?= e($regErrors['form']) ?></div>
                     <?php endif; ?>
 
-                    <form method="post" action="<?= BASE_URL ?>/auth/register" novalidate data-mode="register">
+                    <form method="post" action="<?= BASE_URL ?>/auth/register" novalidate data-mode="register" data-validation="popup">
                         <input type="hidden" name="csrf" value="<?= $csrf ?>">
 
                         <div class="form-grid">
                             <div class="field full">
                                 <label for="reg_username">Username</label>
-                                <input type="text" id="reg_username" name="username" autocomplete="username" maxlength="32" autocapitalize="none" spellcheck="false" aria-describedby="reg-username-hint reg_username-error"
+                                <input type="text" id="reg_username" name="username" autocomplete="username" maxlength="32" autocapitalize="none" spellcheck="false" aria-describedby="reg_username-error"
                                        value="<?= e($regOld['username']) ?>" <?= err_attr($regErrors, 'username') ?>>
                                 <p class="field-error" data-for="username" id="reg_username-error"><?= err_text($regErrors, 'username') ?></p>
-                                <p class="hint" id="reg-username-hint">3–32 characters. Start with a letter; use letters, numbers, dots, underscores or hyphens. Usernames ignore case.</p>
                             </div>
                             <div class="field full">
                                 <label for="reg_full_name">Full name</label>
-                                <input type="text" id="reg_full_name" name="full_name" autocomplete="name"
+                                <input type="text" id="reg_full_name" name="full_name" autocomplete="name" aria-describedby="reg_full_name-error"
                                        value="<?= e($regOld['full_name']) ?>"
                                        <?= isset($regErrors['full_name']) ? 'aria-invalid="true"' : '' ?>>
-                                <p class="field-error" data-for="full_name"><?= e($regErrors['full_name'] ?? '') ?></p>
+                                <p class="field-error" data-for="full_name" id="reg_full_name-error"><?= e($regErrors['full_name'] ?? '') ?></p>
                             </div>
 
                             <div class="field">
                                 <label for="reg_email">Email</label>
-                                <input type="email" id="reg_email" name="email" autocomplete="email" maxlength="120" placeholder="name@example.com" aria-describedby="reg-email-hint reg_email-error"
+                                <input type="email" id="reg_email" name="email" autocomplete="email" maxlength="120" placeholder="name@example.com" aria-describedby="reg_email-error"
                                        value="<?= e($regOld['email']) ?>"
                                        <?= isset($regErrors['email']) ? 'aria-invalid="true"' : '' ?>>
                                 <p class="field-error" data-for="email" id="reg_email-error"><?= e($regErrors['email'] ?? '') ?></p>
-                                <p class="hint" id="reg-email-hint">Include @ and a full domain, for example name@example.com.</p>
                             </div>
 
                             <div class="field">
                                 <label for="reg_phone">Mobile number</label>
-                                <input type="tel" id="reg_phone" name="phone" autocomplete="tel" placeholder="012-345 6789"
+                                <input type="tel" id="reg_phone" name="phone" autocomplete="tel" placeholder="012-345 6789" aria-describedby="reg_phone-error"
                                        value="<?= e($regOld['phone']) ?>"
                                        <?= isset($regErrors['phone']) ? 'aria-invalid="true"' : '' ?>>
-                                <p class="field-error" data-for="phone"><?= e($regErrors['phone'] ?? '') ?></p>
+                                <p class="field-error" data-for="phone" id="reg_phone-error"><?= e($regErrors['phone'] ?? '') ?></p>
                             </div>
 
                             <div class="field">
                                 <label for="reg_password">Password</label>
-                                <input type="password" id="reg_password" name="password" autocomplete="new-password" maxlength="72"
+                                <input type="password" id="reg_password" name="password" autocomplete="new-password" maxlength="72" aria-describedby="reg_password-error"
                                        <?= isset($regErrors['password']) ? 'aria-invalid="true"' : '' ?>>
-                                <p class="field-error" data-for="password"><?= e($regErrors['password'] ?? '') ?></p>
+                                <p class="field-error" data-for="password" id="reg_password-error"><?= e($regErrors['password'] ?? '') ?></p>
                             </div>
 
                             <div class="field">
                                 <label for="reg_confirm_password">Confirm password</label>
-                                <input type="password" id="reg_confirm_password" name="confirm_password" autocomplete="new-password" maxlength="72"
+                                <input type="password" id="reg_confirm_password" name="confirm_password" autocomplete="new-password" maxlength="72" aria-describedby="reg_confirm_password-error"
                                        <?= isset($regErrors['confirm_password']) ? 'aria-invalid="true"' : '' ?>>
-                                <p class="field-error" data-for="confirm_password"><?= e($regErrors['confirm_password'] ?? '') ?></p>
+                                <p class="field-error" data-for="confirm_password" id="reg_confirm_password-error"><?= e($regErrors['confirm_password'] ?? '') ?></p>
                             </div>
 
-                            <p class="hint full">Password: 8 to 72 characters, with upper-case, lower-case and a number.</p>
                         </div>
 
                         <button class="btn" type="submit">Create account</button>

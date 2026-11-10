@@ -4,7 +4,7 @@
         <div class="console-main">
             <div class="console-head">
                 <div><h1><?= $allVendors ? 'All vendors' : 'Store overview' ?></h1><p class="sub"><?= $allVendors ? 'Sales from every vendor on the marketplace.' : 'How your store is doing.' ?></p></div>
-                <a class="btn" href="<?= BASE_URL ?>/sell">Sell a product</a>
+                <?php if (can_sell($_SESSION['user']['role'])): ?><a class="btn" href="<?= BASE_URL ?>/sell">Sell a product</a><?php endif; ?>
             </div>
             <div class="stats">
                 <?php foreach ($stats as $label => $value): ?>

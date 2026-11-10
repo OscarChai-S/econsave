@@ -47,7 +47,7 @@ function cart_raw() {
 }
 
 function cart_count() {
-    return (int)array_sum(cart_raw());
+    return count(cart_raw());
 }
 
 function cart_add($id, $qty) {

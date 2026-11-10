@@ -1,5 +1,14 @@
 # Binding an existing browser tab requires a browser ID
 
+## Recurrence: authentication interface cleanup
+
+- Date: 2026-11-10.
+- Context: bind the ambient local storefront tab before visually checking browser-comment changes.
+- Exact error: `getTab({ url }) requires an explicit browser.`
+- Impact: initial binding failed without changing the page.
+- Recovery: use the known in-app browser ID explicitly when binding the URL.
+- Prevention: pass browser options on every existing-tab binding, including the first call.
+
 - Date: 2026-11-03.
 - Context: inspect the existing local storefront cart before implementing browser comments.
 - Intended action: bind the tab by its known URL using `cua.getTab({ url })`.

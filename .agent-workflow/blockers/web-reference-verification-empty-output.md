@@ -110,6 +110,15 @@ When authoritative external references are necessary to a later task, first veri
 
 ## Recurrence: stylesheet character encoding
 
+## Recurrence: favorites placement ideas
+
+- Date: 2026-11-10.
+- Context: check primary guidance while considering favorites navigation labels and toggle controls.
+- Observable symptom: a batched search of W3C button guidance and Material navigation guidance returned no visible content, identifiers, or explicit error.
+- Impact: the lookup cannot substantiate external usability claims or citations.
+- Recovery: consulted this incident, avoided repeated lookups, and grounded the options in the application's inspected templates and styles. Present tradeoffs as design judgment.
+- Prevention: do not treat an empty lookup as evidence; verify usable source content before attributing guidance.
+
 ## Recurrence: PDF dependency verification
 
 - Date: 2026-11-10.

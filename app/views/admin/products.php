@@ -2,7 +2,7 @@
     <div class="wrap console">
         <?php $panel = 'admin'; $here = 'products'; require APP_PATH . '/views/partials/panel_nav.php'; ?>
         <div class="console-main">
-            <div class="console-head"><h1>Products</h1><a class="btn" href="<?= BASE_URL ?>/sell">Add product</a></div>
+            <div class="console-head"><h1>Products</h1></div>
 
             <form method="get" action="<?= BASE_URL ?>/admin/products" class="search-bar" role="search" data-live="#product-results">
                 <label class="sr" for="product-q">Search products</label>
@@ -28,13 +28,8 @@
                                 <td><span class="pill pill-<?= e($p['status']) ?>"><?= e(product_status_label($p['status'])) ?></span></td>
                                 <td>
                                     <div class="actions">
-                                        <?php if ($p['vendor_id'] === null): ?>
-                                            <a class="btn-outline" href="<?= BASE_URL ?>/sell/edit/<?= (int)$p['id'] ?>">Edit</a>
-                                        <?php else: ?>
-                                            <span class="hint">Edited by vendor</span>
-                                        <?php endif; ?>
                                         <?php if ($p['status'] !== 'archived'): ?>
-                                            <form method="post" action="<?= BASE_URL ?>/sell/archive" class="inline" onsubmit="return confirm('Remove this product from the shop?');">
+                                            <form method="post" action="<?= BASE_URL ?>/admin/product_archive" class="inline" onsubmit="return confirm('Remove this product from the shop?');">
                                                 <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="id" value="<?= (int)$p['id'] ?>">
                                                 <input type="hidden" name="back" value="<?= e(current_path()) ?>">
                                                 <button type="submit" class="btn-outline danger">Remove</button>

@@ -36,7 +36,7 @@ Use the [detailed manual verification cases](econsave/docs/manual-verification.m
 
 # Storefront and account recovery
 
-Public registration creates customers only. Customers log in with a username or customer email; vendors, staff and administrators use usernames only. Anyone can open **Become a vendor** at `/vendor/apply` and submit business/contact details without logging in or creating a customer account. An administrator creates the vendor account after review. Staff/admin accounts are created internally. Generated credentials expire after 24 hours and require a first-login password change. See [account setup, recovery and demonstration](econsave/docs/account-system.md).
+Public registration creates customers only and requires one email confirmation to finish account creation. Later logins, email changes, checkout and customer reviews do not require email verification. Customers log in with a username or customer email; vendors, staff and administrators use usernames only. Anyone can open **Become a vendor** at `/vendor/apply` and submit business/contact details without logging in or creating a customer account. An administrator creates the vendor account after review. Staff/admin accounts are created internally. Generated credentials expire after 24 hours and require a first-login password change. See [account setup, recovery and demonstration](docs/account-system.md).
 
 For an existing database with account migration `010`, apply `econsave/database/migrations/012_allow_guest_vendor_applications.sql` to enable guest vendor requests. It preserves existing applications and accounts and is safe to repeat. Guests can view, withdraw or revise their application in the same browser session. Run `node econsave/scripts/verify-vendor-applications.mjs` for isolated submission, privacy, review and provisioning checks.
 
@@ -68,6 +68,6 @@ Use the heart on a product or cart item to add it to **Favorites**; a filled hea
 
 Apply `database/migrations/009_add_favorites.sql` before deploying Favorites to an existing database; it is safe to repeat. Customer favorites are saved to the account and restored across browsers. Guest favorites stay in their session and merge into their customer account on login. Logging out hides the account's favorites. Run `node econsave/scripts/verify-favorites.mjs` for isolated migration, HTTP, account-isolation and cart-independence checks.
 
-At checkout, choose a delivery date using the calendar, then choose one of the available times for that day. Changing the date clears the previous time selection. Delivery windows close one hour before their start and do not represent a capacity reservation. Connect an actual fulfilment-capacity service before advertising guaranteed slots or coverage.
+At checkout, choose an available delivery date using the calendar and select a payment method. Delivery time selection has been removed to simplify checkout; the requested date is saved with the order. The store team handles fulfilment.
 
 Product brand, origin, ingredients/allergens and storage fields are optional seller-supplied facts and follow the existing listing-review rules. Upload genuine product photographs through Sell. The original storefront design and emoji image fallback were restored on request; supplier fields remain available to sellers and reviewers.

@@ -2,9 +2,9 @@
     <div class="wrap console">
         <?php $panel = 'vendor'; $here = 'products'; require APP_PATH . '/views/partials/panel_nav.php'; ?>
         <div class="console-main">
-            <div class="console-head"><h1>My products</h1><a class="btn" href="<?= BASE_URL ?>/sell">Add product</a></div>
+            <div class="console-head"><h1>My products</h1><?php if (can_sell($_SESSION['user']['role'])): ?><a class="btn" href="<?= BASE_URL ?>/sell">Add product</a><?php endif; ?></div>
             <?php if (!$products): ?>
-                <div class="box empty-box"><p>No products yet. List your first one.</p><a class="btn" href="<?= BASE_URL ?>/sell">Sell a product</a></div>
+                <div class="box empty-box"><p><?= can_sell($_SESSION['user']['role']) ? 'No products yet. List your first one.' : 'No vendor products yet.' ?></p><?php if (can_sell($_SESSION['user']['role'])): ?><a class="btn" href="<?= BASE_URL ?>/sell">Sell a product</a><?php endif; ?></div>
             <?php else: ?>
                 <div class="table-wrap">
                     <table class="table">
@@ -24,7 +24,7 @@
                                     <?php else: ?>
                                         <span class="hint">Edited by vendor</span>
                                     <?php endif; ?>
-                                    <form method="post" action="<?= BASE_URL ?>/sell/archive" class="inline" onsubmit="return confirm('Remove this product from the shop?');">
+                                    <form method="post" action="<?= BASE_URL ?>/<?= $_SESSION['user']['role'] === 'admin' ? 'admin/product_archive' : 'sell/archive' ?>" class="inline" onsubmit="return confirm('Remove this product from the shop?');">
                                         <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="id" value="<?= (int)$p['id'] ?>">
                                         <input type="hidden" name="back" value="<?= e(current_path()) ?>">
                                         <button type="submit" class="link-btn danger">Remove</button>

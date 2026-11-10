@@ -75,6 +75,11 @@ export async function verifyAccountFlows(context) {
     check(injected.status === 302 && publicUser.role === 'customer' && publicUser.store_name === null,
         'public role injection cannot create privileged accounts');
     check(publicUser.username === publicUsername, 'registration trims and lowercases usernames');
+    const signupToken = messages.at(-1)?.match(/account\/verify\?token=([a-f0-9]{64})/)?.[1];
+    assert.ok(signupToken);
+    await applicant.request(`/account/verify?token=${signupToken}`);
+    await applicant.request('/account/verify');
+    check((await applicant.request('/account/verify', {})).text.includes('Email verified.'), 'public applicant completes account creation before normal login');
     check((await applicant.login(publicUsername.toUpperCase())).status === 302, 'customers can log in by case-insensitive username');
     const duplicate = new Client();
     await duplicate.request('/auth/register');

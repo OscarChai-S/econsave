@@ -20,11 +20,11 @@ function customer_review_save($userId, $productId, $rating, $body) {
     if (!ctype_digit((string)$rating) || (int)$rating < 1 || (int)$rating > 5) return 'Choose a rating from 1 to 5.';
     if (mb_strlen($body) < 3 || mb_strlen($body) > 2000) return 'Write a review of 3 to 2,000 characters.';
     if (!db_begin()) return db_error_message();
-    $users = db_query('SELECT role, email_verified_at, status FROM users WHERE id = ? FOR UPDATE', 'i', [(int)$userId]);
+    $users = db_query('SELECT role, status FROM users WHERE id = ? FOR UPDATE', 'i', [(int)$userId]);
     $user = $users[0] ?? null;
-    $eligible = $user && $user['role'] === 'customer' && $user['status'] === 'active' && $user['email_verified_at']
+    $eligible = $user && $user['role'] === 'customer' && $user['status'] === 'active'
         && customer_review_eligible($userId, $productId);
-    if (!$eligible) { db_rollback(); return 'Only verified customers with a delivered purchase can review this product.'; }
+    if (!$eligible) { db_rollback(); return 'Only customers with a delivered purchase can review this product.'; }
     $ok = db_query("INSERT INTO customer_reviews (user_id, product_id, rating, body) VALUES (?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE rating = VALUES(rating), body = VALUES(body)", 'iiis', [(int)$userId, (int)$productId, (int)$rating, $body]);
     if (!$ok || !db_commit()) { db_rollback(); return db_error_message(); }

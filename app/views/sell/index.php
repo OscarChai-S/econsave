@@ -8,7 +8,6 @@ $action = BASE_URL . ($editing ? '/sell/edit/' . (int)$product['id'] : '/sell');
     <div class="wrap">
         <nav class="crumbs" aria-label="Breadcrumb"><a href="<?= BASE_URL . e(role_home($myRole)) ?>"><?= e(panel_name($myRole)) ?></a> / <span>Sell</span></nav>
         <h1><?= $editing ? 'Edit product' : 'Sell a product' ?></h1>
-        <p class="lead">Create a listing for the Econsave marketplace. You're selling as <strong><?= e(role_label($myRole)) ?></strong>.</p>
     </div>
 </section>
 
@@ -22,8 +21,8 @@ $action = BASE_URL . ($editing ? '/sell/edit/' . (int)$product['id'] : '/sell');
         </div>
     </div>
 <?php else: ?>
-    <div class="wrap layout-2">
-        <form method="post" action="<?= $action ?>" enctype="multipart/form-data" class="form-card" novalidate>
+    <div class="wrap<?= $editing ? ' layout-2' : '' ?>">
+        <form method="post" action="<?= $action ?>" enctype="multipart/form-data" class="form-card<?= $editing ? '' : ' narrow' ?>" novalidate>
             <input type="hidden" name="csrf" value="<?= $csrf ?>">
             <h2>Product details</h2>
             <div class="form-grid">
@@ -98,7 +97,6 @@ $action = BASE_URL . ($editing ? '/sell/edit/' . (int)$product['id'] : '/sell');
                         <p class="field-error"><?= err_text($errors, $key) ?></p>
                     </div>
                 <?php endforeach; ?>
-                <p class="hint full">Use the actual packaging or supplier information. Do not guess dietary, environmental or origin claims.</p>
             </div>
             <div class="row">
                 <button type="submit" name="action" value="publish" class="btn"><?= $publishLabel ?></button>
@@ -106,31 +104,21 @@ $action = BASE_URL . ($editing ? '/sell/edit/' . (int)$product['id'] : '/sell');
             </div>
         </form>
 
-        <aside>
-            <?php if ($editing): ?>
+        <?php if ($editing): ?>
+            <aside>
                 <div class="box">
                     <h2>Current photo</h2>
                     <div class="current-photo"><?= product_visual($product) ?></div>
                 </div>
-            <?php endif; ?>
-            <?php if ($editing && $product['status'] === 'rejected' && !empty($product['review_note'])): ?>
-                <div class="box review-note">
-                    <h2>Not approved</h2>
-                    <p><?= e($product['review_note']) ?></p>
-                    <p class="hint">Fix this and submit it again.</p>
-                </div>
-            <?php endif; ?>
-            <div class="box tips">
-                <h2>Listing tips</h2>
-                <ul>
-                    <li>Use a bright, clear photo.</li>
-                    <li>Mention where it was grown or made.</li>
-                    <li>Say how long it stays fresh.</li>
-                    <li>Drafts are hidden from shoppers until you publish.</li>
-                    <?php if ($myRole === 'vendor'): ?><li>Staff check new listings and changes to product information before they go on sale. Stock-only updates do not require review.</li><?php endif; ?>
-                </ul>
-            </div>
-        </aside>
+                <?php if ($product['status'] === 'rejected' && !empty($product['review_note'])): ?>
+                    <div class="box review-note">
+                        <h2>Not approved</h2>
+                        <p><?= e($product['review_note']) ?></p>
+                        <p class="hint">Fix this and submit it again.</p>
+                    </div>
+                <?php endif; ?>
+            </aside>
+        <?php endif; ?>
     </div>
 
     <div class="wrap">

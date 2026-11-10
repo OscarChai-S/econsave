@@ -44,11 +44,11 @@ For real delivery, explicitly select `php`, configure PHP's approved transport, 
 
 ## Customer email verification
 
-New customers can log in, browse, manage carts/Favorites and apply to sell while unverified. **Checkout and review submission require verification.** Privileged accounts continue username-only login without email verification or a required mailbox.
+Email verification is required only during customer account creation. New registrations have customer status `pending` and open the signup verification page without creating an authenticated customer session. Confirming the signup link activates the account; later logins, checkout and review submission do not request email verification. Existing active accounts retain access, including those without an earlier verification timestamp. Privileged accounts continue username-only login without email verification or a required mailbox.
 
-Open **My account → Customer email** to request/resend or change an email. Changing email requires the current password, clears verification, and invalidates all old verification and recovery links. Tokens contain 32 random bytes, are stored only as SHA-256 hashes, expire after 30 minutes, and are single-use. Issuing a replacement consumes earlier verification links. Consumption locks the customer and token, rechecks role/status/email and records an audit event.
+The signup verification page supports resending the link and correcting the signup email using the current password. Logging in to an unfinished registration returns to this page. Open **My account → Manage email** after signup to change an email using the current password. Later changes preserve the completed signup verification and invalidate old verification and recovery links without sending another verification email. Tokens contain 32 random bytes, are stored only as SHA-256 hashes, expire after 30 minutes, and are single-use. Issuing a replacement consumes earlier verification links. Consumption locks the pending customer and token, rechecks role/status/email, activates the account and records an audit event.
 
-Resends have a 60-second cooldown and at most five requests per customer/requester per hour. Public link results and submission notices do not reveal account existence. Missing transport settings are shown honestly on the authenticated settings page.
+Signup resends have a 60-second cooldown and at most five requests per customer/requester per hour. Public link results and submission notices do not reveal account existence. Missing transport settings are shown on the signup verification page. Active accounts cannot issue or consume signup verification links.
 
 ## Saved cart and Favorites
 
@@ -91,16 +91,20 @@ Attempts and expiry use UTC and database row locks. Expiry permits a new attempt
 Run the focused harness with disposable databases and explicit private local capture:
 
 ```powershell
-node econsave/scripts/verify-customer-features.mjs
-node econsave/scripts/verify-cart-persistence.mjs
-node econsave/scripts/verify-favorites.mjs
-node econsave/scripts/verify-basic-modules.mjs
-node econsave/scripts/verify-vendor-applications.mjs
+node scripts/verify-customer-features.mjs
+node scripts/verify-cart-persistence.mjs
+node scripts/verify-favorites.mjs
+node scripts/verify-basic-modules.mjs
+node scripts/verify-vendor-applications.mjs
 ```
 
 The focused harness checks migration/fresh-schema parity, token hash/expiry/replay/email changes/cooldown, unavailable transport, role authorization, persistent customer data, transactional photos, PDF content/access, delivered-purchase reviews/moderation, and shared-identifier lockout. It removes its own databases, session files, captured messages and uploads. Synthetic PDF evidence is retained under private `storage/verification`. Add `--browser` for a temporary manual browser checkpoint.
 
-## Verified on November 10, 2026
+## Signup-only verification checked on November 10, 2026
+
+The updated customer-feature harness passed **87 checks**, and the basic/account harness passed **211 checks**. Coverage includes pending signup, resuming signup in another session, single-use activation, expired links and resend limits, correcting signup email, preserving the checkout destination and guest cart, later logins and email changes without verification, existing active customers without a verification timestamp, delivered-purchase reviews, recovery and role authorization. Both harnesses derive their temporary server mount from the current PHP `BASE_URL` configuration. These runs used disposable databases and private local capture or loopback SMTP; no external email was sent.
+
+## Earlier feature verification on November 10, 2026
 
 - **78 customer-feature acceptance checks passed**, including hourly verification limits, failed transport invalidation, revoked old-email links, failed image transaction cleanup, removal of shared/unshared files, review CSRF and verification eligibility, stale-price rejection and long order PDFs.
 - **209 basic/account checks, 22 cart checks, 41 Favorites checks and 39 vendor-application checks passed**: **389 acceptance checks total** using isolated data and local capture/loopback SMTP. No external email was sent.

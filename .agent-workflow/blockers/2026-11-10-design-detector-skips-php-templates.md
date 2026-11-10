@@ -1,5 +1,12 @@
 # Design detector skips PHP templates
 
+## Vendor navigation and listing cleanup
+
+- Date: 2026-11-10.
+- The required detector was run over the changed PHP views and the supported shared stylesheet. Its PHP coverage limitation still applies; the stylesheet returned four existing warnings for accent borders and layout-property animations outside this task's edits.
+- Recovery and result: PHP syntax checks passed. Live browser checks confirmed the requested removals on the vendor dashboard, products page, new listing, and product editor. The new-listing page had no document overflow at 1531- and 390-pixel viewport widths, all phone form controls fit, and editing retained its current-photo panel.
+- Prevention: keep PHP lint and live route/layout checks alongside this detector; do not interpret skipped templates or unrelated stylesheet warnings as evidence about the requested changes.
+
 - Context: Run the Impeccable layout detector after reviewing Econsave's rendered layouts.
 - Intended action: Scan `econsave/app/views` for layout issues.
 - Symptom: `node <skill>/scripts/detect.mjs --json --scope layout econsave/app/views` exited successfully with `[]`, despite independently observed visual alignment issues.

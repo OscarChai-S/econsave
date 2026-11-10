@@ -41,3 +41,26 @@ Document and validate this mapping as part of first-time setup. Keep application
 - A read-only check of the README's expected `htdocs` application directory again returned `Cannot find path ... because it does not exist.`
 - The active shop page and a direct HTTP request for the updated stylesheet both succeeded. The stylesheet response included the new price-filter selectors, confirming that the running application serves the checkout's changes without that physical directory.
 - No directory copy, routing change, service restart or alternate installation was needed. Prefer the established HTTP mount over checking the README's legacy physical location.
+
+## Recurrence: application base URL disagrees with the configured alias
+
+- Date: 2026-11-10.
+- Context: diagnose the Apache `404 Not Found` screenshot for `http://localhost/web-based/econsave/`.
+- Exact reproduction: `curl.exe --silent --show-error --max-time 10 --output NUL --write-out 'HTTP %{http_code}\n' http://localhost/web-based/econsave/` returned `HTTP 404`.
+- Confirmed cause: the active Apache virtual-host configuration maps `/econsave` to the checkout's `econsave/public` directory, while `econsave/app/config/config.php:8` defines `BASE_URL` with `/web-based/econsave`. Apache's main document root remains the standard XAMPP `htdocs` directory.
+- Impact: the reported address returns Apache's error page. The working `/econsave/` page also generates stylesheet and script URLs under the incorrect prefix, so changing only the address leaves its generated links broken.
+- Checks: `/econsave/` returned HTTP 200 and the Econsave Marketplace title. `/econsave/assets/css/style.css` returned HTTP 200; `/web-based/econsave/assets/css/style.css` returned HTTP 404. The working page's HTML referenced CSS and JavaScript under `/web-based/econsave`.
+- Resolution identified: keep `BASE_URL` aligned with Apache's existing `/econsave` alias and browse `http://localhost/econsave/`. The source and server configuration were left unchanged because this request was for diagnosis.
+- Prevention: verify both the page URL and its generated asset URLs after changing a base URL. A repository's parent directory name does not automatically become part of its Apache URL. Reuse the established alias rather than assuming that the checkout's physical path is a public route.
+
+## Recurrence: repository flattening leaves Apache pointing at the old public directory
+
+- Date: 2026-11-10, subsequent diagnosis after the user reported changed files.
+- Intended action: recheck the application configuration and reproduce the current webpage-access failure.
+- Observable symptoms: reading `econsave/app/config/config.php` returned `Cannot find path ... because it does not exist`. `/econsave/` now returns `HTTP 403`; `/web-based/econsave/` still returns `HTTP 404`.
+- Confirmed cause: the application directories moved to the repository root. The actual front controller is now `public/index.php`, and `app/config/config.php` already defines the correct `/econsave` base URL. Apache's configured alias and matching Directory block still point to the former `econsave/public` directory.
+- Evidence: Apache's error log records `AH01630: client denied by server configuration` for the old public path. Repository inventory shows the new root `app` and `public` directories; the old `econsave` directory contains only runtime storage. The existing `2026-11-10-upstream-flattened-ignored-storage.md` incident independently records the upstream flattening.
+- Impact: the correct browser URL cannot reach the relocated application. Editing `BASE_URL` again would not repair the stale Apache filesystem mapping.
+- Resolution identified: in the existing XAMPP `conf/extra/httpd-vhosts.conf`, change both the `/econsave` Alias target and its Directory path from the checkout's `econsave/public` to its root `public` directory. Preserve the existing access and rewrite directives, then restart Apache and verify `/econsave/` and its assets.
+- Remaining limitation: this request was for diagnosis, so Apache configuration and runtime data were not modified. The separate flattening incident describes runtime configuration and storage that also require deployment attention.
+- Prevention: treat a repository directory restructure as a deployment change. Update the Apache filesystem mapping while retaining the intended public URL, and validate the front-controller file exists before restarting the service.
