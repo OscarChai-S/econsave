@@ -7,6 +7,7 @@ function order_index() {
 // The order is delivered to the person's saved delivery address.
 function order_checkout() {
     require_role(['customer']);
+    customer_verification_required();
     $cart = cart_details();
     if ($cart === false) db_fail();
     if (!$cart['items']) {
@@ -116,4 +117,32 @@ function order_cancel() {
         notice('That order could not be cancelled.', 'error');
     }
     redirect('/order/view/' . $order['order_no']);
+}
+
+function order_document($no = '') {
+    require_login();
+    header('Cache-Control: private, no-store');
+    $order = order_find_by_no($no);
+    if ($order === false) db_fail();
+    $mine = $order && (int)$order['user_id'] === (int)$_SESSION['user']['id'];
+    if (!$order || (!$mine && !in_array($_SESSION['user']['role'], ['staff', 'admin'], true))) { home_not_found(); return; }
+    $items = order_items($order['id']);
+    if ($items === false) db_fail();
+    require_once APP_PATH . '/core/order_pdf.php';
+    try {
+        $bytes = order_pdf_bytes($order, $items);
+    } catch (Throwable $error) {
+        error_log('Econsave PDF: generation failed. Check the configured TCPDF library and fonts.');
+        $bytes = false;
+    }
+    if ($bytes === false) {
+        http_response_code(503);
+        render('order/document_unavailable', ['title' => 'Order document unavailable', 'order' => $order]);
+        return;
+    }
+    header('Content-Type: application/pdf');
+    header('Content-Disposition: attachment; filename="Econsave-' . preg_replace('/[^A-Za-z0-9-]/', '', $order['order_no']) . '-confirmation.pdf"');
+    header('X-Content-Type-Options: nosniff');
+    header('Content-Length: ' . strlen($bytes));
+    echo $bytes;
 }

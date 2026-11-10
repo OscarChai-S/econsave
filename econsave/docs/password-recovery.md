@@ -1,6 +1,6 @@
 # Password recovery configuration and demonstration
 
-Recovery uses PHP `mail()`. Delivery is disabled by default. No SMTP credentials or external email account are included.
+Recovery uses the shared mail component. External delivery is disabled by default. No SMTP credentials or external email account are included. The installed coursework configuration explicitly enables private local capture; see [customer-features.md](customer-features.md) for `ECONSAVE_MAIL_MODE`, the protected administrator outbox and real transport setup.
 
 Email self-service is for customers. Vendors/staff use administrator-reviewed username access requests; administrators have peer-admin and explicitly configured owner recovery. See [account-system.md](account-system.md) for these flows, administrator notifications and local owner recovery. A sender/support address does not grant access to other accounts or enable privileged email login.
 

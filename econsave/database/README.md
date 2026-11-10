@@ -1,5 +1,7 @@
 # Database setup and updates
 
+For the customer additions, use `php scripts/upgrade-customer-features.php` for preflight and add `--apply` for a private backup and additive migration 011. See [customer feature setup](../docs/customer-features.md) for verification policy, local email capture and PDF configuration. Migration 012 is the separate guest vendor-application update.
+
 Use the folder that matches your task:
 
 ```text
@@ -19,6 +21,8 @@ database/
     008_add_persistent_carts.sql
     009_add_favorites.sql
     010_revise_account_identity_and_provisioning.sql
+    011_add_customer_features.sql
+    012_allow_guest_vendor_applications.sql
 ```
 
 ## Fresh installation
@@ -27,9 +31,9 @@ database/
 2. In phpMyAdmin, open the Import tab and import `setup/econsave.sql`.
 3. Optionally import `seeds/demo_users.sql` afterward to add the four test accounts and assign some starting products to the demo vendor.
 
-The setup file creates `econsave_db`, its complete current tables, starting categories, and starting products. It already includes the changes in migrations `001` through `010`.
+The setup file creates `econsave_db`, its complete current tables, starting categories, and starting products. It already includes the changes in migrations `001` through `012`.
 
-One import includes all thirteen application tables:
+One import includes the following application tables:
 
 | Table | Included requirements |
 | --- | --- |
@@ -39,11 +43,16 @@ One import includes all thirteen application tables:
 | `products` | Vendor/category links; stock and pricing; images; review status and notes; brand, origin, ingredients and storage information |
 | `cart_items` | Saved quantities per account and product, with automatic cleanup when an account or product is deleted |
 | `favorite_items` | Unique favorite products per account, without quantities; automatic cleanup when an account or product is deleted |
+| `email_verification_tokens` | Hashed, expiring, single-use customer email verification links and resend limits |
+| `login_attempts` | Persistent account/requester failure counters and temporary block expiry |
+| `product_images` | Ordered product gallery with compatibility cover in `products.image` |
+| `customer_reviews` | Unique customer/product ratings, purchase-linked eligibility and moderation |
 | `orders` | Customer links, order status, totals, delivery details and payment method |
 | `order_items` | Order/product links and the purchased name, price, quantity and vendor snapshot |
 | `support_messages` | Support requests, resolution state and queue/throttling indexes |
 | `password_reset_tokens` | Unique hashed reset tokens, expiry/use timestamps and account/request throttling indexes |
-| `vendor_applications` | Customer applications, business uniqueness, vendor linkage and review state |
+| `vendor_applications` | Guest and customer applications, business uniqueness, optional customer linkage, vendor linkage and review state |
+| `vendor_application_limits` | Persistent guest submission limits using hashed requester addresses; five successful submissions/resubmissions per connection per hour |
 | `account_recovery_requests` | Username access requests, throttling and administrator review |
 | `account_security_events` | Provisioning, application, credential, role/status and recovery events without secrets |
 
@@ -71,6 +80,7 @@ The numbered files correspond to the previous update scripts:
 | `008_add_persistent_carts.sql` | New | Adds account cart storage; requires `users` and `products`; safe to repeat |
 | `009_add_favorites.sql` | New | Adds account favorites; requires `users` and `products`; safe to repeat |
 | `010_revise_account_identity_and_provisioning.sql` | New | Adds usernames, optional privileged contact email, temporary-password state, vendor applications, managed recovery and audit; apply once after `009` using the account upgrade command |
+| `012_allow_guest_vendor_applications.sql` | New | Makes `applicant_user_id` nullable and adds persistent guest submission limits; requires `010`, preserves existing records and is safe to repeat |
 
 Apply only the missing migrations, in numeric order, and record each filename and import date in your database change log. A database that already received the old update script does not need the renamed migration.
 
@@ -80,7 +90,7 @@ These are manual migrations. There is no automatic migration runner or migration
 
 For each future database change:
 
-1. Add a new file under `migrations/`, beginning with the next unused number, currently `011`.
+1. Add a new file under `migrations/`, beginning with the next unused number, currently `013`.
 2. Include `USE econsave_db;` and the statements needed to upgrade the existing schema. Describe prerequisites and expected results in this README.
 3. Update `setup/econsave.sql` to produce the same final structure for new installations. Keep optional test accounts in `seeds/`.
 4. Validate the new migration against the previous schema and check that the result matches a fresh setup.

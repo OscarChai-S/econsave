@@ -1,5 +1,10 @@
 # Impeccable directory detector omits PHP templates
 
+## Customer features recurrence, November 10, 2026
+
+- The final mechanical scan returned exit 1 with four warnings in existing shared CSS: a side accent, a rounded top accent and two layout-property transitions. These rules are outside the customer-feature edits; baseline source confirms the existing styling.
+- Preserve those unrelated styles under the requested existing-design constraint. The tool also still omits PHP template analysis, so verify changed screens in the browser. Customer settings/reviews/moderation and seller/gallery controls were checked at phone/desktop widths.
+
 - Date: 2026-11-03
 - Status: confirmed limitation; manual screenshot/source assessment completed
 - Context: Assessment B of a critique, targeting `econsave/app/views`.

@@ -32,4 +32,4 @@ if (!$accepted) {
     fwrite(STDERR, 'PHP mail rejected the probe. Check php.ini SMTP/sendmail settings and the transport logs.' . PHP_EOL);
     exit(1);
 }
-echo 'PHP mail accepted the probe. Confirm receipt in the controlled mailbox or local capture; acceptance alone does not prove delivery.' . PHP_EOL;
+echo (MAIL_MODE === 'local' ? 'Local capture saved the probe. Inspect the protected development outbox; no external email was sent.' : 'PHP mail accepted the probe. Confirm receipt in the controlled mailbox or local capture; acceptance alone does not prove delivery.') . PHP_EOL;

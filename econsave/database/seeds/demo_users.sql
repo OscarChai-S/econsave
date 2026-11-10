@@ -8,5 +8,9 @@ INSERT IGNORE INTO users (username, full_name, email, contact_email, phone, pass
 ('demo_admin', 'Priya Nair', NULL, 'admin@econsave.test', '0123456782', '$2y$12$ql1de5pjwzx30Ww1MCkHAuN2GVZDbukxERv4V0FUy28vAl9oxMPGC', 'admin', NULL, NULL, 'active');
 
 -- Give the demo vendor a few products to start with
+-- Classroom fixture only: this preverification does not demonstrate real mailbox ownership.
+UPDATE users SET email_verified_at = UTC_TIMESTAMP() WHERE username = 'demo_customer' AND role = 'customer' AND email = 'customer@econsave.test';
+
+-- Give the demo vendor a few products to start with
 UPDATE products SET vendor_id = (SELECT id FROM users WHERE username = 'demo_vendor' AND role = 'vendor')
 WHERE name IN ('Local bananas', 'Cameron tomatoes', 'Green spinach', 'Grade A eggs', 'Plain yoghurt', 'Kaya buns');

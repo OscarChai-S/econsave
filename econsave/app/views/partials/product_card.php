@@ -15,6 +15,7 @@
     <div class="product-body">
         <h3><?php if ($productAvailable): ?><a href="<?= BASE_URL ?>/product/detail/<?= (int)$p['id'] ?>"><?= e($p['name']) ?></a><?php else: ?><?= e($p['name']) ?><?php endif; ?></h3>
         <p class="price"><?= money($p['price']) ?> <small><?= e($p['unit']) ?></small></p>
+        <?php if (!empty($p['rating_count'])): ?><p class="hint"><?= e(number_format((float)$p['rating_average'], 1)) ?> / 5 · <?= (int)$p['rating_count'] ?> customer reviews</p><?php endif; ?>
         <?php if (!empty($p['vendor_store'])): ?><p class="seller">by <?= e($p['vendor_store']) ?></p><?php endif; ?>
         <?php if (!can_buy($_SESSION['user']['role'] ?? 'customer')): ?>
             <a class="btn-outline" href="<?= BASE_URL ?>/product/detail/<?= (int)$p['id'] ?>">View product</a>

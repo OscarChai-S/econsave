@@ -1,4 +1,22 @@
 @charset "UTF-8";
+.narrow { max-width: 760px; }
+.narrow p { overflow-wrap: anywhere; }
+.sell-recent-table { position: relative; }
+.product-gallery { min-width: 0; }
+.gallery-thumbnails { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.gallery-thumbnails a { display: block; border: 2px solid var(--line); border-radius: 10px; overflow: hidden; }
+.gallery-thumbnails a[aria-current="true"] { border-color: var(--primary); outline: 2px solid var(--primary); outline-offset: 2px; }
+.gallery-thumbnails img { display: block; width: 80px; height: 64px; object-fit: cover; }
+.image-editor { display: flex; flex-wrap: wrap; gap: 20px; }
+.image-editor > div { width: 140px; }
+.image-editor img { object-fit: cover; border-radius: 8px; }
+.image-editor label { display: block; margin-top: 8px; }
+.image-editor input[type="radio"], .image-editor input[type="checkbox"] { width: auto; }
+.image-editor input[type="number"] { max-width: 80px; padding: 6px; }
+.customer-reviews { margin-top: 48px; max-width: 760px; scroll-margin-top: 100px; }
+.customer-review { padding: 20px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.customer-reviews .form-card { margin-top: 24px; }
+.mail-body { white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; }
 /* =====================================================================
    Econsave styles
    1. Theme variables (shared theme + colour-vision modes)

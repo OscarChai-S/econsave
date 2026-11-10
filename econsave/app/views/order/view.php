@@ -10,6 +10,8 @@ $orderListPath = $orderRole === 'staff' ? '/staff/orders' : ($orderRole === 'adm
         <nav class="crumbs" aria-label="Breadcrumb"><a href="<?= BASE_URL . e($orderListPath) ?>"><?= can_buy($orderRole) ? 'My orders' : 'Orders' ?></a> / <span><?= e($order['order_no']) ?></span></nav>
         <h1>Order <?= e($order['order_no']) ?></h1>
         <p class="lead">Placed on <?= e(fmt_date($order['created_at'])) ?> · <span class="pill pill-<?= e($order['status']) ?>"><?= e(status_label($order['status'])) ?></span></p>
+        <p><a class="btn btn-ghost" href="<?= BASE_URL ?>/order/document/<?= e($order['order_no']) ?>">Download order confirmation (PDF)</a></p>
+        <p class="hint">Payments are simulated. This confirmation is not a paid receipt.</p>
     </div>
 </section>
 
@@ -31,7 +33,7 @@ $orderListPath = $orderRole === 'staff' ? '/staff/orders' : ($orderRole === 'adm
                     <thead><tr><th>Item</th><th>Price</th><th>Quantity</th><th>Total</th></tr></thead>
                     <tbody>
                     <?php foreach ($items as $it): ?>
-                        <tr><td><strong><?= e($it['name']) ?></strong></td><td><?= money($it['price']) ?></td>
+                        <tr><td><strong><?= e($it['name']) ?></strong><?php if ($order['status'] === 'delivered' && (int)$order['user_id'] === (int)$_SESSION['user']['id']): ?><br><a href="<?= BASE_URL ?>/product/detail/<?= (int)$it['product_id'] ?>#customer-reviews">Review this purchase</a><?php endif; ?></td><td><?= money($it['price']) ?></td>
                             <td><?= (int)$it['qty'] ?></td><td><?= money($it['price'] * $it['qty']) ?></td></tr>
                     <?php endforeach; ?>
                     </tbody>

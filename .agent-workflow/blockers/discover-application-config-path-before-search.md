@@ -1,5 +1,12 @@
 # Discover the application configuration path before searching
 
+## Recurrence: public vendor application layout
+
+- Date: 2026-11-10.
+- Reading `app/views/layout.php` failed with `Cannot find path ... because it does not exist.` A wildcard path argument to `rg` also produced an invalid path diagnostic.
+- Recovery: `rg --files econsave/app/views` located `app/views/layouts/header.php` and `footer.php`. Search real directories with `rg -g '*.php'` instead of passing wildcard paths.
+- Prevention: discover unfamiliar paths before reading; use native search glob flags for filename filtering.
+
 - Date: 2026-11-03
 - Context: a read-only UX review searched for delivery and cart logic in application code and a presumed configuration directory.
 - Exact error: `rg: econsave/config: The system cannot find the file specified. (os error 2)`

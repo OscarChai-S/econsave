@@ -1,4 +1,4 @@
--- Complete Econsave setup, including migrations 001 through 010. Import into a new, empty database.
+-- Complete Econsave setup, including migrations 001 through 012. Import into a new, empty database.
 -- Save and import this file as UTF-8 to preserve category and product emoji.
 SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE IF NOT EXISTS econsave_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -9,6 +9,7 @@ CREATE TABLE users (
     username        VARCHAR(32) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
     full_name       VARCHAR(60)  NOT NULL,
     email           VARCHAR(120) NULL UNIQUE,
+    email_verified_at DATETIME NULL,
     contact_email   VARCHAR(120) NULL,
     phone           VARCHAR(15)  NOT NULL,
     profile_photo   VARCHAR(80)  NULL,
@@ -23,6 +24,27 @@ CREATE TABLE users (
     created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY users_username (username)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE email_verification_tokens (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id INT UNSIGNED NOT NULL,
+    email_hash CHAR(64) NOT NULL,
+    requester_hash CHAR(64) NOT NULL,
+    token_hash CHAR(64) NOT NULL UNIQUE,
+    expires_at DATETIME NOT NULL,
+    used_at DATETIME NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    INDEX verification_user (user_id, created_at),
+    INDEX verification_requester (requester_hash, created_at),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE login_attempts (
+    identity_hash CHAR(64) PRIMARY KEY,
+    failures INT UNSIGNED NOT NULL DEFAULT 0,
+    window_started_at DATETIME NOT NULL,
+    blocked_until DATETIME NULL
+) ENGINE=InnoDB;
 
 CREATE TABLE addresses (
     id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -69,6 +91,36 @@ CREATE TABLE products (
     FOREIGN KEY (vendor_id)   REFERENCES users(id)      ON DELETE SET NULL,
     FOREIGN KEY (category_id) REFERENCES categories(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE product_images (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    product_id INT UNSIGNED NOT NULL,
+    filename VARCHAR(80) NOT NULL,
+    position TINYINT UNSIGNED NOT NULL DEFAULT 0,
+    UNIQUE KEY product_filename (product_id, filename),
+    INDEX product_position (product_id, position, id),
+    FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE customer_reviews (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    user_id INT UNSIGNED NOT NULL,
+    product_id INT UNSIGNED NOT NULL,
+    rating TINYINT UNSIGNED NOT NULL,
+    body VARCHAR(2000) NOT NULL,
+    status ENUM('visible','hidden') NOT NULL DEFAULT 'visible',
+    moderation_note VARCHAR(200) NULL,
+    moderated_by INT UNSIGNED NULL,
+    moderated_at DATETIME NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY customer_product_review (user_id, product_id),
+    INDEX product_review_status (product_id, status, id),
+    CONSTRAINT customer_rating_bounds CHECK (rating BETWEEN 1 AND 5),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE,
+    FOREIGN KEY (moderated_by) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
 
 CREATE TABLE cart_items (
     user_id    INT UNSIGNED NOT NULL,
@@ -149,9 +201,15 @@ CREATE TABLE password_reset_tokens (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE vendor_application_limits (
+    requester_hash CHAR(64) PRIMARY KEY,
+    submissions SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    window_started_at DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE vendor_applications (
     id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-    applicant_user_id INT UNSIGNED NOT NULL UNIQUE,
+    applicant_user_id INT UNSIGNED NULL UNIQUE,
     store_name VARCHAR(60) NOT NULL,
     business_reg_no VARCHAR(12) NOT NULL UNIQUE,
     contact_name VARCHAR(60) NOT NULL,

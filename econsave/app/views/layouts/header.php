@@ -85,6 +85,7 @@ $backLink = page_back_link($view, $role);
                             <a href="<?= BASE_URL ?>/auth/forgot" <?= $view === 'auth/forgot' ? 'aria-current="page"' : '' ?>>Password recovery</a>
                         <?php else: ?>
                             <a href="<?= BASE_URL ?>/settings" <?= $navPage === 'settings' ? 'aria-current="page"' : '' ?>>Settings</a>
+                            <a href="<?= BASE_URL ?>/vendor/apply" <?= $view === 'vendor/apply' ? 'aria-current="page"' : '' ?>>Become a vendor</a>
                         <?php endif; ?>
                     </div>
                     <div class="menu-foot">

@@ -1,9 +1,11 @@
 # Account identities, provisioning and recovery
 
+Customer verification and shared mail extend these account rules. See [customer-features.md](customer-features.md) for migration 011, explicit local capture, checkout/review verification policy and temporary login blocking. Username-only privileged login and administrator recovery authorization remain in force. The historical verification results below describe the earlier account-system release.
+
 | Role | Creation | Login | Recovery |
 | --- | --- | --- | --- |
 | Customer | Public registration: username, full name, email, mobile and password | Username or customer email, plus password | Stored customer email and single-use token; administrator review when email is unavailable |
-| Vendor | Customer applies; an administrator creates a separate vendor account | Username and password only | Administrator-reviewed request and temporary-password handoff |
+| Vendor | Public business application without login or customer registration; an administrator creates the vendor account after review | Username and password only | Administrator-reviewed request and temporary-password handoff |
 | Staff | Authorized administrator provisions the account | Username and password only | Administrator-reviewed reset |
 | Admin | Authorized administrator provisions the account | Username and password only | Another administrator, explicitly configured owner email, or local owner CLI |
 
@@ -32,9 +34,19 @@ Optional fresh demo seeds use `demo_customer`, `demo_vendor`, `demo_staff` and `
 
 ## Vendor applications
 
-Customers open **My account → Apply to sell**, submit store/SSM/contact details, and request administrator handoff or verified contact email. Their account stays a customer. Submitted applications can be withdrawn; rejected/withdrawn applications can be revised and resubmitted using the same record and audit history. One application is retained per customer and normalized SSM number.
+Anyone can open **Become a vendor** from the footer, guest settings menu, login page or customer registration page. The dedicated `/vendor/apply` page accepts store/SSM/contact details without a login or customer account. Applicants request administrator handoff or verified contact email. Submission creates only an application; it never creates a customer or vendor account.
+
+Guests are redirected to `/vendor/application` after submission. Access is tied to their server-side browser session; an application reference or submitted ID does not grant access from another session. Guests can check the decision, withdraw a submitted application, or revise and resubmit a rejected/withdrawn application while retaining the same record and audit history. The status page explains the session limit and provides a reference for support if the session is lost.
+
+Signed-in customers can still apply from **My account → Apply to sell**. Their existing account stays a customer, and application access remains linked to that account. One application is retained per customer and normalized SSM number. Different guests can apply without sharing a customer identity.
+
+Existing installations require `database/migrations/012_allow_guest_vendor_applications.sql` after `010`. This makes the applicant customer ID nullable while preserving its foreign key and unique index, all existing records, and business-number uniqueness. It is safe to repeat. The fresh setup already includes the nullable column.
+
+Guest submissions and resubmissions are limited to five successful requests per connection per hour. The database stores a hash of the requester address, so opening a new session or withdrawing an application does not reset the limit. Blocked requests create no application and send no administrator notification.
 
 Administrators open **Vendor applications**, verify the business/contact, choose a unique vendor username and confirm their own password. Approval creates a separate vendor account in the same transaction as the locked application decision and audit event. Repeated/concurrent approvals cannot create another account.
+
+Run `node econsave/scripts/verify-vendor-applications.mjs` for disposable database and HTTP checks covering anonymous submission, validation, CSRF, account/role injection, duplicate businesses, session isolation, withdrawal/resubmission, administrator rejection/approval, replayed approval, and existing customer applications. The harness removes only its own temporary database and sessions.
 
 Existing pending vendors are legacy registrations, reviewed on **Vendors**. Approval activates that same user ID. New public registration cannot create a vendor account.
 
@@ -59,6 +71,7 @@ Customer/vendor identities cannot be changed through the staff/admin role dialog
 | Variable | Meaning |
 | --- | --- |
 | `ECONSAVE_RESET_MAIL_ENABLED` | Set `1` after configuring PHP mail |
+| `ECONSAVE_MAIL_MODE` | Explicit `disabled`, `local` or `php`; overrides the private local configuration |
 | `ECONSAVE_MAIL_FROM` | Authorized system sender; can be the administrator email if the transport permits it |
 | `ECONSAVE_PUBLIC_URL` | Canonical HTTPS application URL; HTTP is permitted only on loopback |
 | `ECONSAVE_ADMIN_NOTIFICATION_EMAIL` | Optional destination for application/support/access-request notifications |
@@ -86,7 +99,7 @@ The CLI asks for the displayed username as confirmation, commits an audited temp
 
 ## Coursework demonstration and verification
 
-Use administrator handoff for placeholder privileged contacts. Reuse the existing loopback SMTP capture for customer recovery and credential-email demonstrations. `.test` addresses are not externally deliverable; capture demonstrates application delivery without proving external ownership. No persistent development outbox or third-party mail service is installed.
+Use administrator handoff for placeholder privileged contacts. The shared mail component supports private local development capture, with administrator-only outbox access on loopback. The existing regression harness still uses loopback SMTP. `.test` addresses are not externally deliverable; either capture demonstrates the application flow without proving external ownership. See [customer-features.md](customer-features.md) for explicit configuration. No third-party mail service is installed.
 
 ```powershell
 node econsave/scripts/verify-basic-modules.mjs

@@ -2,7 +2,7 @@
     <?php $panel = 'admin'; $here = 'applications'; require APP_PATH . '/views/partials/panel_nav.php'; ?>
     <div class="console-main"><h1>Review <?= e($application['store_name']) ?></h1>
         <p><a href="<?= BASE_URL ?>/admin/vendor_applications">Back to applications</a></p>
-        <dl><dt>Applicant</dt><dd><a href="<?= BASE_URL ?>/admin/user/<?= (int)$application['applicant_user_id'] ?>"><?= e($application['applicant_username']) ?></a></dd>
+        <dl><dt>Applicant</dt><dd><?php if ($application['applicant_user_id'] !== null): ?><a href="<?= BASE_URL ?>/admin/user/<?= (int)$application['applicant_user_id'] ?>"><?= e($application['applicant_username']) ?></a><?php else: ?><?= e($application['contact_name']) ?> (guest application)<?php endif; ?></dd>
             <dt>SSM number</dt><dd><?= e($application['business_reg_no']) ?></dd><dt>Contact</dt><dd><?= e($application['contact_name']) ?> · <?= e($application['contact_phone']) ?></dd>
             <dt>Delivery email (not a login)</dt><dd><?= e($application['contact_email'] ?: 'Not provided') ?></dd><dt>Requested handoff</dt><dd><?= e($application['delivery_method']) ?></dd><dt>Status</dt><dd><?= e(ucfirst($application['status'])) ?></dd></dl>
         <?php if ($errors): ?><div class="alert alert-error" role="alert"><?= e($errors['form']) ?></div><?php endif; ?>

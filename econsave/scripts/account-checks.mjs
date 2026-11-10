@@ -5,6 +5,8 @@ import { spawnSync } from 'node:child_process';
 
 export function verifyAccountMigration({ schema, root, query, check, upgradeDatabase, database }) {
     const previous = schema
+        .replace(/^\s*email_verified_at DATETIME NULL,\r?\n/m, '')
+        .replace(/CREATE TABLE (?:email_verification_tokens|login_attempts|product_images|customer_reviews) \([\s\S]*?;\r?\n/g, '')
         .replace(/^\s*username\s+VARCHAR\(32\).*?\r?\n/m, '')
         .replace(/^\s*contact_email\s+VARCHAR\(120\) NULL,\r?\n/m, '')
         .replace(/^\s*must_change_password\s+TINYINT\(1\).*?\r?\n/m, '')
@@ -23,11 +25,20 @@ export function verifyAccountMigration({ schema, root, query, check, upgradeData
     query(`INSERT INTO ${upgradeDatabase}.cart_items (user_id,product_id,qty) VALUES (1,1,2)`);
     const migration = readFileSync(path.join(root, 'database/migrations/010_revise_account_identity_and_provisioning.sql'), 'utf8');
     query(migration.replaceAll('econsave_db', upgradeDatabase), [], 'script');
+    const customerMigration = readFileSync(path.join(root, 'database/migrations/011_add_customer_features.sql'), 'utf8');
+    query(customerMigration.replaceAll('econsave_db', upgradeDatabase), [], 'script');
+    const guestMigration = readFileSync(path.join(root, 'database/migrations/012_allow_guest_vendor_applications.sql'), 'utf8');
+    query(guestMigration.replaceAll('econsave_db', upgradeDatabase), [], 'script');
+    const normalizedSchema = definition => {
+        const lines = definition.replace(/ AUTO_INCREMENT=\d+/g, '').split('\n');
+        const uniqueIndexes = lines.filter(line => line.startsWith('  UNIQUE KEY ')).sort();
+        return lines.map(line => line.startsWith('  UNIQUE KEY ') ? uniqueIndexes.shift() : line).join('\n');
+    };
     for (const table of ['users', 'vendor_applications', 'account_recovery_requests', 'account_security_events', 'password_reset_tokens']) {
         const fresh = query(`SHOW CREATE TABLE ${database}.${table}`)[0]['Create Table'];
         const upgraded = query(`SHOW CREATE TABLE ${upgradeDatabase}.${table}`)[0]['Create Table'];
-        check(fresh.replace(/ AUTO_INCREMENT=\d+/g, '') === upgraded.replace(/ AUTO_INCREMENT=\d+/g, ''),
-            `migration 010 matches fresh ${table} structure`);
+        check(normalizedSchema(fresh) === normalizedSchema(upgraded),
+            `account migrations match fresh ${table} structure`);
     }
     const users = query(`SELECT * FROM ${upgradeDatabase}.users ORDER BY id`);
     check(users[0].username === 'user_1' && users[1].username === 'user_2'
@@ -78,7 +89,7 @@ export async function verifyAccountFlows(context) {
         check((await legacyEmail.login(roles[role].email)).status === 200
             && (await legacyEmail.request('/account')).status === 302,
         `${role} cannot log in by email even when its legacy email field is populated`);
-        check((await legacyEmail.request('/auth/login', { identifier: 'missing-user', password: basePassword })).text.includes('Incorrect username/email or password.'),
+        check((await legacyEmail.request('/auth/login', { identifier: `missing-${role}`, password: basePassword })).text.includes('Incorrect username/email or password.'),
             `${role} email denial uses generic authentication feedback`);
     }
     const applicationData = {

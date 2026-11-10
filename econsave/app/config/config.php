@@ -12,9 +12,17 @@ define('DB_NAME', getenv('ECONSAVE_DB_NAME') ?: 'econsave_db');
 define('DB_USER', getenv('ECONSAVE_DB_USER') ?: 'root');
 define('DB_PASS', getenv('ECONSAVE_DB_PASS') !== false ? getenv('ECONSAVE_DB_PASS') : '');
 
+$localConfigFile = dirname(APP_PATH) . '/storage/local-config.php';
+$localConfig = is_file($localConfigFile) ? require $localConfigFile : [];
+if (!is_array($localConfig)) $localConfig = [];
+define('APP_ENVIRONMENT', getenv('ECONSAVE_ENV') ?: ($localConfig['environment'] ?? 'production'));
+define('MAIL_MODE', getenv('ECONSAVE_MAIL_MODE') ?: ($localConfig['mail_mode'] ?? (getenv('ECONSAVE_RESET_MAIL_ENABLED') === '1' ? 'php' : 'disabled')));
+define('MAIL_OUTBOX', getenv('ECONSAVE_MAIL_OUTBOX') ?: dirname(APP_PATH) . '/storage/mail-outbox');
+define('ORDER_PDF_LIBRARY', getenv('ECONSAVE_TCPDF_PATH') ?: ($localConfig['tcpdf_path'] ?? dirname(dirname(php_ini_loaded_file() ?: PHP_BINARY)) . '/phpMyAdmin/vendor/tecnickcom/tcpdf/tcpdf.php'));
+
 define('PASSWORD_RESET_MAIL_ENABLED', getenv('ECONSAVE_RESET_MAIL_ENABLED') === '1');
 define('PASSWORD_RESET_ORIGIN', rtrim(getenv('ECONSAVE_PUBLIC_URL') ?: 'http://localhost/econsave', '/'));
-define('PASSWORD_RESET_FROM', getenv('ECONSAVE_MAIL_FROM') ?: '');
+define('PASSWORD_RESET_FROM', getenv('ECONSAVE_MAIL_FROM') ?: ($localConfig['mail_from'] ?? ''));
 define('ADMIN_NOTIFICATION_EMAIL', getenv('ECONSAVE_ADMIN_NOTIFICATION_EMAIL') ?: '');
 define('OWNER_ADMIN_ID', (int)(getenv('ECONSAVE_OWNER_ADMIN_ID') ?: 0));
 define('OWNER_RECOVERY_EMAIL', getenv('ECONSAVE_OWNER_RECOVERY_EMAIL') ?: '');

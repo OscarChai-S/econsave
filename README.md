@@ -4,6 +4,7 @@
 
 # Requirements
 
+For customer email verification, product galleries, PDF confirmations, reviews and login blocking, see [customer feature setup](econsave/docs/customer-features.md). Existing databases use the additive migration-011 upgrade script; do not reimport the setup snapshot. The installed coursework configuration uses private local email capture and sends no external email.
 - Download **XAMPP**
 
 # Environment
@@ -26,7 +27,7 @@ Move **econsave** folder to `C:\xampp\htdocs\econsave`
 | `econsave/database/seeds/`      | Optional demo accounts and test data             |
 | `econsave/database/migrations/` | Numbered updates for existing databases          |
 
-If you already have a database, use only the migrations it needs. The current setup file already includes migrations `001` through `010`; do not import them after a fresh setup.
+If you already have a database, use only the migrations it needs. The current setup file already includes migrations `001` through `012`; do not import them after a fresh setup.
 
 See the [database instructions](econsave/database/README.md) for migration prerequisites and future updates.
 
@@ -36,7 +37,9 @@ Use the [detailed manual verification cases](econsave/docs/manual-verification.m
 
 # Storefront and account recovery
 
-Public registration creates customers only. Customers log in with a username or customer email; vendors, staff and administrators use usernames only. A signed-in customer can apply for a separate vendor account, which an administrator provisions after review. Staff/admin accounts are created internally. Generated credentials expire after 24 hours and require a first-login password change. See [account setup, recovery and demonstration](econsave/docs/account-system.md).
+Public registration creates customers only. Customers log in with a username or customer email; vendors, staff and administrators use usernames only. Anyone can open **Become a vendor** at `/vendor/apply` and submit business/contact details without logging in or creating a customer account. An administrator creates the vendor account after review. Staff/admin accounts are created internally. Generated credentials expire after 24 hours and require a first-login password change. See [account setup, recovery and demonstration](econsave/docs/account-system.md).
+
+For an existing database with account migration `010`, apply `econsave/database/migrations/012_allow_guest_vendor_applications.sql` to enable guest vendor requests. It preserves existing applications and accounts and is safe to repeat. Guests can view, withdraw or revise their application in the same browser session. Run `node econsave/scripts/verify-vendor-applications.mjs` for isolated submission, privacy, review and provisioning checks.
 
 For an existing installation through `009`, run `C:\xampp\php\php.exe econsave/scripts/upgrade-accounts.php` for preflight, then add `--apply` to back up the database/photos and apply `010`. Existing accounts receive `user_<ID>` usernames with their passwords and relationships preserved. Fresh demo seeds use `demo_customer`, `demo_vendor`, `demo_staff` and `demo_admin`. Configure the owner administrator ID and owner-controlled recovery address explicitly when those recovery paths are needed.
 

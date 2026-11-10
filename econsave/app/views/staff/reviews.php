@@ -2,7 +2,7 @@
     <div class="wrap console">
         <?php $panel = 'staff'; $here = 'reviews'; require APP_PATH . '/views/partials/panel_nav.php'; ?>
         <div class="console-main">
-            <div class="console-head"><div><h1>Product reviews</h1>
+            <div class="console-head"><div><h1>Listing approval</h1>
                 <p class="sub">Review vendors' new listings and changes to product information before they go on sale.</p></div></div>
 
             <?php if (!$products): ?>

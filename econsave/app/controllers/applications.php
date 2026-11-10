@@ -3,14 +3,15 @@
 require_once APP_PATH . '/models/vendor_application.php';
 
 function application_apply() {
-    require_role(['customer']);
-    $existing = application_for_customer((int)$_SESSION['user']['id']);
+    header('Cache-Control: no-store');
+    $existing = application_for_visitor();
     if ($existing === false) db_fail();
     if ($existing && in_array($existing['status'], ['submitted', 'approved'], true)) redirect('/vendor/application');
-    $me = user_find((int)$_SESSION['user']['id']);
-    if (!$me) db_fail();
-    $old = $existing ?: ['store_name' => '', 'business_reg_no' => '', 'contact_name' => $me['full_name'],
-        'contact_phone' => $me['phone'], 'contact_email' => '', 'delivery_method' => 'handoff'];
+    $userId = ($_SESSION['user']['role'] ?? '') === 'customer' ? (int)$_SESSION['user']['id'] : null;
+    $me = $userId !== null ? user_find($userId) : null;
+    if ($me === false) db_fail();
+    $old = $existing ?: ['store_name' => '', 'business_reg_no' => '', 'contact_name' => $me['full_name'] ?? '',
+        'contact_phone' => $me['phone'] ?? '', 'contact_email' => '', 'delivery_method' => 'handoff'];
     $errors = [];
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verify();
@@ -26,33 +27,31 @@ function application_apply() {
         if (!in_array($old['delivery_method'], ['handoff', 'email'], true)) $errors['delivery_method'] = 'Choose a handoff method.';
         if ($old['delivery_method'] === 'email' && $old['contact_email'] === '') $errors['contact_email'] = 'Enter a contact email for the requested delivery.';
         if (!$errors) {
-            if ($error = application_save((int)$me['id'], $old)) $errors['form'] = $error;
+            if ($error = application_save($userId, $old)) $errors['form'] = $error;
             else {
                 notice('Application submitted. An administrator will review your store.');
                 redirect('/vendor/application');
             }
         }
     }
-    render('vendor/apply', ['title' => 'Apply to sell', 'old' => $old, 'errors' => $errors]);
+    render('vendor/apply', ['title' => 'Become a vendor', 'old' => $old, 'errors' => $errors]);
 }
 
 function application_status() {
-    require_role(['customer']);
-    $application = application_for_customer((int)$_SESSION['user']['id']);
+    header('Cache-Control: no-store');
+    $application = application_for_visitor();
     if ($application === false) db_fail();
     if (!$application) redirect('/vendor/apply');
     render('vendor/application', ['title' => 'Vendor application', 'application' => $application]);
 }
 
 function application_withdraw() {
-    require_role(['customer']);
     post_only();
     if (!db_begin()) db_fail();
-    $rows = db_query('SELECT * FROM vendor_applications WHERE applicant_user_id = ? FOR UPDATE', 'i', [$_SESSION['user']['id']]);
-    $application = $rows[0] ?? null;
+    $application = application_for_visitor(true);
     $ok = $application && $application['status'] === 'submitted'
         && db_query("UPDATE vendor_applications SET status = 'withdrawn' WHERE id = ?", 'i', [$application['id']])
-        && account_event('application_withdrawn', (int)$_SESSION['user']['id'], null, $application['id']);
+        && account_event('application_withdrawn', $application['applicant_user_id'], null, $application['id']);
     if (!$ok || !db_commit()) {
         db_rollback();
         notice('Only a submitted application can be withdrawn.', 'error');

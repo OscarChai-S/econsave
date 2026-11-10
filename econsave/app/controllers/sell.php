@@ -86,10 +86,14 @@ function sell_collect($me, $existing) {
 
     $image = $existing['image'] ?? null;
     $newImage = null;
+    $imagePlan = null;
     if (!$errors) {                                    // only save the photo when everything else is fine
-        list($newImage, $imageError) = save_product_image($_FILES['photo'] ?? null);
+        [$imagePlan, $imageError] = product_images_plan($existing);
         if ($imageError) $errors['photo'] = $imageError;
-        elseif ($newImage) $image = $newImage;
+        else {
+            $image = $imagePlan['filenames'][0] ?? null;
+            $newImage = $imagePlan['filenames'] !== $imagePlan['previous'] ? true : null;
+        }
     }
 
     // Who checks what: a vendor's listing goes to staff first. Staff and admins publish straight away.
@@ -109,6 +113,7 @@ function sell_collect($me, $existing) {
         'stock' => (int)$old['stock'], 'icon' => $category ? $category['icon'] : '🛒', 'image' => $image,
         'status' => $status, 'review_note' => null,
         'brand' => $old['brand'], 'ingredients' => $old['ingredients'], 'storage' => $old['storage'], 'origin' => $old['origin'],
+        'image_plan' => $imagePlan,
     ];
     return [$data, $errors, $old];
 }
@@ -119,11 +124,14 @@ function sell_render($me, $product, $old, $errors, $blocked) {
     $isVendor = ($me['role'] === 'vendor');
     $listings = product_list(['statuses' => ['live', 'pending', 'rejected', 'draft'], 'vendor_id' => $isVendor ? (int)$me['id'] : 0, 'limit' => 6]);
     if ($listings === false) db_fail();
+    $images = product_images_for($product);
+    if ($images === false) db_fail();
 
     render('sell/index', [
         'title' => $product ? 'Edit product' : 'Sell a product', 'me' => $me, 'product' => $product,
         'old' => $old, 'errors' => $errors, 'blocked' => $blocked, 'categories' => $categories,
         'listings' => $listings, 'units' => sell_units(),
+        'images' => $images,
     ]);
 }
 
@@ -140,7 +148,7 @@ function sell_index() {
         csrf_verify();
         list($data, $errors, $old) = sell_collect($me, null);
         if (!$errors) {
-            if (!product_create($data)) db_fail();
+            if (!product_save_images(null, $data, $me)) db_fail();
             notice(sell_saved_message($data['status'], false));
             redirect(sell_done_path($me['role']));
         }
@@ -171,7 +179,11 @@ function sell_edit($id = 0) {
         csrf_verify();
         list($data, $errors, $old) = sell_collect($me, $product);
         if (!$errors) {
-            if (!product_update($product['id'], $data)) db_fail();
+            if (!product_save_images($product, $data, $me)) {
+                $errors['photo'] = 'The product changed or could not be saved. Reload and try again.';
+                sell_render($me, $product, $old, $errors, false);
+                return;
+            }
             notice(sell_saved_message($data['status'], true));
             redirect(sell_done_path($me['role']));
         }

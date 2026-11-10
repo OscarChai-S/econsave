@@ -1056,3 +1056,18 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
     preview();
     if (dirty()) save();
 })();
+
+document.querySelectorAll('.product-gallery').forEach(gallery => {
+    const main = gallery.querySelector('[data-gallery-main]');
+    gallery.querySelectorAll('[data-gallery-photo]').forEach(link => {
+        link.addEventListener('click', event => {
+            const image = main?.querySelector('img');
+            if (!image) return;
+            event.preventDefault();
+            image.src = link.href;
+            image.alt = link.querySelector('img')?.alt || '';
+            gallery.querySelectorAll('[data-gallery-photo]').forEach(item => item.removeAttribute('aria-current'));
+            link.setAttribute('aria-current', 'true');
+        });
+    });
+});
