@@ -24,3 +24,11 @@ When GitHub commands fail with this socket error, retry the required command thr
 - Reading this incident identified the validated recovery. Escalated authentication, repository inspection, PR lookup and fetch succeeded with the existing credential store.
 - The previous feature PR was already merged, and the fetched default branch included additional commits. Prepare a new feature branch and compare it with the freshly fetched default branch before publishing.
 - No credential replacement or configuration changes were needed. Treat sandbox authentication failures as inconclusive until the approved retry completes.
+
+## Recurrence: new pull request on November 10, 2026
+
+- Context: inspect open pull requests and refresh the base branch before publishing the existing workspace changes.
+- Symptom: sandboxed `gh pr list` failed with `connectex: An attempt was made to access a socket in a way forbidden by its access permissions.`
+- Impact and cause: network restrictions prevented the GitHub API query; this was the same sandbox limitation described above.
+- Recovery: approved escalation successfully listed open pull requests, resolved the repository's current default branch, and fetched `origin`. No open pull requests existed, and local `main` matched the fetched `origin/main`.
+- Prevention: use the approved escalation path for GitHub API requests and remote Git operations in this environment. Resolve repository metadata through GitHub because an older remote URL can redirect after a repository rename.

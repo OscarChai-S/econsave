@@ -17,3 +17,9 @@ Supply the identity only to the requested commit using `git -c user.name=... -c 
 ## Future workflows
 
 Check the effective Git author configuration before preparing a commit. If it is absent and GitHub authentication exists, use the authenticated account's verified profile and no-reply address for a commit-scoped identity. Ask the user only if the author cannot be established from available authenticated context.
+
+## Recurrence: pull request preparation on November 10, 2026
+
+- The effective Git configuration again supplied neither `user.name` nor `user.email`, so a normal commit would encounter the same author-identity failure.
+- An approved `gh api user` query successfully established the authenticated account's profile and numeric ID.
+- Reuse the verified account with a GitHub no-reply address through commit-scoped `git -c` options. Keep repository and global Git identity settings unchanged, and omit the profile values from this incident log.

@@ -58,7 +58,7 @@ $orderListPath = $orderRole === 'staff' ? '/staff/orders' : ($orderRole === 'adm
                     <h2>Delivery</h2>
                     <p><strong><?= e($order['ship_name']) ?></strong><br><?= e($order['ship_phone']) ?><br>
                         <?= e($order['ship_address']) ?>,<br><?= e($order['ship_postcode']) ?> <?= e($order['ship_city']) ?></p>
-                    <p><small>Time</small><br><?= e($order['delivery_slot']) ?></p>
+                    <p><small>Requested delivery</small><br><?= e($order['delivery_slot']) ?></p>
                     <p><small>Payment</small><br><?= e($methods[$order['payment_method']] ?? $order['payment_method']) ?></p>
                 </div>
             </aside>

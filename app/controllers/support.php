@@ -1,5 +1,9 @@
 <?php
 
+function support_topics() {
+    return ['order' => 'Order', 'delivery' => 'Delivery', 'account' => 'Account', 'product' => 'Product'];
+}
+
 function support_index() {
     $old = ['email' => $_SESSION['user']['email'] ?? $_SESSION['user']['contact_email'] ?? '', 'topic' => 'order', 'message' => ''];
     $errors = [];
@@ -8,7 +12,7 @@ function support_index() {
         foreach ($old as $key => $value) $old[$key] = post_str($key);
         $emailError = email_validation_error($old['email']);
         if ($emailError) $errors['email'] = $emailError;
-        if (!in_array($old['topic'], ['order', 'delivery', 'account', 'product'], true)) $errors['topic'] = 'Choose what you need help with.';
+        if (!array_key_exists($old['topic'], support_topics())) $errors['topic'] = 'Choose what you need help with.';
         if (strlen($old['message']) < 20 || strlen($old['message']) > 2000) $errors['message'] = 'Describe the problem in 20 to 2,000 characters.';
         if (!$errors) {
             $requesterHash = hash('sha256', $_SERVER['REMOTE_ADDR'] ?? '');
@@ -32,11 +36,29 @@ function support_index() {
 function support_inbox() {
     require_role(['admin']);
     $resolved = get_str('status') === 'resolved';
+    $q = get_str('q');
+    $topic = get_str('topic');
+    $topics = support_topics();
+    if (!array_key_exists($topic, $topics)) $topic = '';
     $page = max(1, (int)get_str('page'));
-    $messages = db_query('SELECT * FROM support_messages WHERE resolved_at IS ' . ($resolved ? 'NOT ' : '') . 'NULL ORDER BY id DESC LIMIT 51 OFFSET ' . (($page - 1) * 50));
+    $where = ['resolved_at IS ' . ($resolved ? 'NOT ' : '') . 'NULL'];
+    $types = '';
+    $params = [];
+    if ($topic !== '') {
+        $where[] = 'topic = ?';
+        $types .= 's';
+        $params[] = $topic;
+    }
+    if ($q !== '') {
+        $where[] = "(email LIKE ? ESCAPE '!' OR topic LIKE ? ESCAPE '!' OR message LIKE ? ESCAPE '!')";
+        $search = '%' . strtr($q, ['!' => '!!', '%' => '!%', '_' => '!_']) . '%';
+        $types .= 'sss';
+        array_push($params, $search, $search, $search);
+    }
+    $messages = db_query('SELECT * FROM support_messages WHERE ' . implode(' AND ', $where) . ' ORDER BY id DESC LIMIT 51 OFFSET ' . (($page - 1) * 50), $types, $params);
     if ($messages === false) db_fail();
     $hasMore = count($messages) > 50;
-    render('support/inbox', ['title' => 'Support inbox', 'messages' => array_slice($messages, 0, 50), 'resolved' => $resolved, 'page' => $page, 'hasMore' => $hasMore]);
+    render('support/inbox', ['title' => 'Support inbox', 'messages' => array_slice($messages, 0, 50), 'resolved' => $resolved, 'page' => $page, 'hasMore' => $hasMore, 'q' => $q, 'topic' => $topic, 'topics' => $topics]);
 }
 
 function support_resolve() {
@@ -44,5 +66,5 @@ function support_resolve() {
     post_only();
     if (!db_query('UPDATE support_messages SET resolved_at = UTC_TIMESTAMP() WHERE id = ? AND resolved_at IS NULL', 'i', [(int)post_str('id')])) db_fail();
     notice('Request marked as resolved.');
-    redirect('/support/inbox');
+    back_to('/support/inbox');
 }

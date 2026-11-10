@@ -7,7 +7,6 @@ function order_index() {
 // The order is delivered to the person's saved delivery address.
 function order_checkout() {
     require_role(['customer']);
-    customer_verification_required();
     $cart = cart_details();
     if ($cart === false) db_fail();
     if (!$cart['items']) {
@@ -17,7 +16,7 @@ function order_checkout() {
     $userId = (int)$_SESSION['user']['id'];
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verify();
-        $_SESSION['checkout_draft'] = ['date' => post_str('date'), 'slot' => post_str('slot'), 'payment' => post_str('payment')];
+        $_SESSION['checkout_draft'] = ['date' => post_str('date'), 'payment' => post_str('payment')];
         if (post_str('intent') === 'address') redirect('/account?next=checkout#addresses');
     }
     $address = address_default($userId);
@@ -27,28 +26,19 @@ function order_checkout() {
         redirect('/account?next=checkout#addresses');
     }
 
-    $windows = delivery_windows();
-    $slots = array_column($windows, 'slot');
-    $dates = array_values(array_unique(array_column($windows, 'date')));
-    $slotDates = array_column($windows, 'date', 'slot');
-    $old = ($_SESSION['checkout_draft'] ?? []) + ['date' => '', 'slot' => '', 'payment' => 'cod'];
-    if (!in_array($old['slot'], $slots, true)) $old['slot'] = '';
-    if (!in_array($old['date'], $dates, true)) $old['date'] = $slotDates[$old['slot']] ?? ($dates[0] ?? '');
-    if (($slotDates[$old['slot']] ?? '') !== $old['date']) $old['slot'] = '';
+    $dates = array_values(array_unique(array_column(delivery_windows(), 'date')));
+    $old = ($_SESSION['checkout_draft'] ?? []) + ['date' => '', 'payment' => 'cod'];
+    if (!in_array($old['date'], $dates, true)) $old['date'] = $dates[0] ?? '';
     if (!isset(payment_methods()[$old['payment']])) $old['payment'] = 'cod';
     $errors = [];
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verify();
         $old['date']    = post_str('date');
-        $old['slot']    = post_str('slot');
         $old['payment'] = post_str('payment');
 
         if ((int)post_str('address_id') !== (int)$address['id']) $errors['form'] = 'Your delivery address changed. Please check it and place the order again.';
         if (!in_array($old['date'], $dates, true))                $errors['date'] = 'Choose an available delivery date.';
-        if (!in_array($old['slot'], $slots, true) || ($slotDates[$old['slot']] ?? '') !== $old['date']) {
-            $errors['slot'] = 'Choose an available time for your delivery date. The previous window may have closed.';
-        }
         if (!isset(payment_methods()[$old['payment']]))           $errors['payment'] = 'Choose a payment method.';
         foreach ($cart['items'] as $it) {
             if ($it['short']) {
@@ -60,7 +50,7 @@ function order_checkout() {
         if (!$errors) {
             $ship = ['name' => $address['recipient'], 'phone' => $address['phone'], 'address' => $address['line'],
                      'city' => $address['city'], 'postcode' => $address['postcode'],
-                     'slot' => $old['slot'], 'payment' => $old['payment']];
+                     'slot' => (new DateTimeImmutable($old['date']))->format('D, j M Y'), 'payment' => $old['payment']];
             list($orderNo, $problem) = order_create($userId, $ship, $cart['items'], $cart['subtotal'], $cart['delivery'], $cart['total']);
             if ($orderNo) {
                 unset($_SESSION['cart'], $_SESSION['cart_draft_revision']);
@@ -73,7 +63,7 @@ function order_checkout() {
     }
 
     render('order/checkout', ['title' => 'Checkout', 'cart' => $cart, 'address' => $address, 'old' => $old,
-                              'errors' => $errors, 'windows' => $windows, 'dates' => $dates, 'methods' => payment_methods()]);
+                              'errors' => $errors, 'dates' => $dates, 'methods' => payment_methods()]);
 }
 
 function order_history() {

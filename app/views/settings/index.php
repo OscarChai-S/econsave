@@ -1,6 +1,6 @@
 <section class="page-head">
     <div class="wrap">
-        <h1>Settings</h1>
+        <h1>Colour vision</h1>
         <p class="lead">Make Econsave comfortable for you.</p>
     </div>
 </section>
@@ -8,7 +8,7 @@
 <section class="section">
     <div class="wrap settings">
         <div class="box">
-            <h2>Colour vision</h2>
+            <h2>Choose a palette</h2>
             <p class="sub">Pick a palette that is easier for you to tell apart. It changes the whole site on this device.</p>
             <fieldset class="cb-grid">
                 <legend class="sr">Colour vision mode</legend>
@@ -24,12 +24,6 @@
                 <?php endforeach; ?>
             </fieldset>
             <p class="hint" id="cb-saved" role="status"></p>
-        </div>
-
-        <div class="box">
-            <h2>Account</h2>
-            <p><?= !empty($_SESSION['user']) ? 'Change your name, phone number or password on your account page.' : 'Your display preferences work without an account. Log in to manage your profile and orders.' ?></p>
-            <a class="btn" href="<?= BASE_URL ?>/account"><?= !empty($_SESSION['user']) ? 'Open my account' : 'Log in to my account' ?></a>
         </div>
     </div>
 </section>

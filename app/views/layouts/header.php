@@ -9,7 +9,6 @@ $cartCount = cart_count();
 $shoppingAllowed = can_buy($role);
 $homePath = role_home($role);
 $homeLabel = $role === 'customer' ? 'Home' : panel_name($role);
-$backLink = page_back_link($view, $role);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -47,6 +46,7 @@ $backLink = page_back_link($view, $role);
             <button type="submit" <?= $isShop ? 'form="shop-filters"' : '' ?> aria-label="Search"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
         </form>
         <?php endif; ?>
+        <?php if ($role !== 'admin'): ?>
         <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">☰</button>
         <nav class="nav" id="nav" aria-label="Main navigation">
             <a href="<?= BASE_URL . e($homePath) ?>" <?= $role === 'customer' ? 'data-home-section="home"' : '' ?> <?= $view === 'home/index' && $role === 'customer' || $view === $role . '/dashboard' ? 'aria-current="page"' : '' ?>><span class="nav-selection" aria-hidden="true"></span><?= e($homeLabel) ?></a>
@@ -60,6 +60,7 @@ $backLink = page_back_link($view, $role);
             <?php endif; ?>
 
         </nav>
+        <?php endif; ?>
             <div class="user-menu<?= $currentUser ? ' has-account' : '' ?>">
                 <button class="gear<?= $currentUser ? ' account-control' : '' ?>" id="user-menu-btn" type="button"
                         aria-label="<?= e($currentUser ? 'Account and settings for ' . $currentUser['name'] . ', ' . role_label($role) : 'Account and settings') ?>"
@@ -84,7 +85,7 @@ $backLink = page_back_link($view, $role);
                             <?php endforeach; ?>
                             <a href="<?= BASE_URL ?>/auth/forgot" <?= $view === 'auth/forgot' ? 'aria-current="page"' : '' ?>>Password recovery</a>
                         <?php else: ?>
-                            <a href="<?= BASE_URL ?>/settings" <?= $navPage === 'settings' ? 'aria-current="page"' : '' ?>>Settings</a>
+                            <a href="<?= BASE_URL ?>/settings" <?= $navPage === 'settings' ? 'aria-current="page"' : '' ?>>Colour vision</a>
                             <a href="<?= BASE_URL ?>/vendor/apply" <?= $view === 'vendor/apply' ? 'aria-current="page"' : '' ?>>Become a vendor</a>
                         <?php endif; ?>
                     </div>
@@ -100,11 +101,6 @@ $backLink = page_back_link($view, $role);
     </div>
 </header>
 <main id="main">
-<?php if ($backLink): ?>
-    <nav class="wrap page-navigation" aria-label="Back navigation">
-        <a class="back-link" href="<?= BASE_URL . e($backLink[1]) ?>"><span aria-hidden="true">←</span> Back to <?= e($backLink[0]) ?></a>
-    </nav>
-<?php endif; ?>
 <div class="sr" id="live-feedback" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 <?php if (!empty($_SESSION['notice'])): list($noticeType, $noticeText) = $_SESSION['notice']; unset($_SESSION['notice']); ?>
     <div class="toast toast-<?= e($noticeType) ?>" role="status"><?= e($noticeText) ?></div>

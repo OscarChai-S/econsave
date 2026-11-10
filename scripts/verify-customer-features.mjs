@@ -154,19 +154,21 @@ try {
     await new Promise(resolve => reservation.listen(0, '127.0.0.1', resolve));
     const port = reservation.address().port;
     await new Promise(resolve => reservation.close(resolve));
-    base = `http://127.0.0.1:${port}/web-based/econsave`;
+    const applicationPath = phpRun('require getenv("ECONSAVE_APP_CONFIG"); echo parse_url(BASE_URL, PHP_URL_PATH);');
+    assert.match(applicationPath, /^\/[a-z0-9/_-]+$/i);
+    base = `http://127.0.0.1:${port}${applicationPath}`;
     environment.ECONSAVE_PUBLIC_URL = base;
     const router = path.join(temporary, 'router.php');
     writeFileSync(router, `<?php
 $requestPath = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
-if (!str_starts_with($requestPath, '/web-based/econsave')) { http_response_code(404); exit; }
+if ($requestPath !== '${applicationPath}' && !str_starts_with($requestPath, '${applicationPath}/')) { http_response_code(404); exit; }
 $public = realpath(getenv('ECONSAVE_PUBLIC_DIR'));
-$asset = realpath($public . substr($requestPath, strlen('/web-based/econsave')));
+$asset = realpath($public . substr($requestPath, strlen('${applicationPath}')));
 $types = ['css'=>'text/css','js'=>'text/javascript','png'=>'image/png','jpg'=>'image/jpeg','webp'=>'image/webp','svg'=>'image/svg+xml'];
 if ($asset && is_file($asset) && str_starts_with($asset, $public . DIRECTORY_SEPARATOR) && isset($types[pathinfo($asset, PATHINFO_EXTENSION)])) {
     header('Content-Type: ' . $types[pathinfo($asset, PATHINFO_EXTENSION)]); readfile($asset); exit;
 }
-$_GET['url'] = trim(substr($requestPath, strlen('/web-based/econsave')), '/');
+$_GET['url'] = trim(substr($requestPath, strlen('${applicationPath}')), '/');
 require $public . '/index.php';`);
     server = spawn(php, ['-d', `session.save_path=${temporary}`, '-d', 'post_max_size=16M', '-d', 'upload_max_filesize=3M', '-S', `127.0.0.1:${port}`, router], {
         env: environment, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
@@ -192,40 +194,72 @@ require $public . '/index.php';`);
     await registered.request('/auth/register');
     const username = `new${suffix}`;
     const email = `${username}@econsave.test`;
-    check((await registered.request('/auth/register', { username, email, full_name: 'Feature Newcustomer', phone: '0123456789', password, confirm_password: password, role: 'admin' })).status === 302, 'new customer registration supports placeholder email');
+    const registration = await registered.request('/auth/register', { username, email, full_name: 'Feature Newcustomer', phone: '0123456789', password, confirm_password: password, role: 'admin' });
+    check(registration.status === 302 && registration.headers.get('location').endsWith('/account/verification'), 'registration opens signup verification immediately');
     const newUser = query('SELECT * FROM users WHERE username=?', [username])[0];
-    check(newUser.role === 'customer' && !newUser.email_verified_at, 'new registrations stay customer-only and unverified');
-    check((await registered.login(email)).status === 302, 'unverified customer can log in');
-    await registered.request('/account/verification');
+    check(newUser.role === 'customer' && newUser.status === 'pending' && !newUser.email_verified_at, 'new registrations remain pending until signup verification');
+    const resumed = new Client();
+    check((await resumed.login(email)).headers.get('location').endsWith('/account/verification')
+        && (await resumed.request('/account/verification')).text.includes('Finish creating your account'), 'correct password resumes unfinished signup in another session');
+    check((await registered.request('/account')).headers.get('location').includes('/auth/login')
+        && (await registered.request('/order/checkout')).headers.get('location').includes('/auth/login'), 'pending registration does not grant an authenticated customer session');
+    check((await registered.request('/account/verification')).text.includes('during signup'), 'signup explains the one-time email requirement');
     const token = latestToken('Verify your', email);
     check(token?.length === 64 && query('SELECT token_hash FROM email_verification_tokens WHERE user_id=?', [Number(newUser.id)])[0].token_hash === createHash('sha256').update(token).digest('hex'), 'local capture contains verification link while database stores only hash');
-    check((await registered.request('/order/checkout')).headers.get('location').endsWith('/account/verification'), 'checkout consistently requires customer verification');
-    check((await registered.request('/cart/add', { id: 1, qty: 2 })).status === 302 && (await registered.request('/favorites/update', { id: 1, favorite: 1 })).status === 302, 'unverified customer can manage shopping drafts');
+    check((await registered.request('/cart/add', { id: 1, qty: 2 })).status === 302 && (await registered.request('/favorites/update', { id: 1, favorite: 1 })).status === 302, 'guest shopping drafts remain available during signup');
     const beforeResend = captures().length;
     await registered.request('/account/verification', {});
     check(captures().length === beforeResend, 'verification resend cooldown prevents duplicate mail');
-    check((await guest.request('/admin/outbox')).status === 302 && (await registered.request('/admin/outbox')).status === 403 && (await roles.staff.client.request('/admin/outbox')).status === 403, 'development outbox is administrator-only');
+    check((await guest.request('/admin/outbox')).status === 302 && (await registered.request('/admin/outbox')).status === 302 && (await roles.staff.client.request('/admin/outbox')).status === 403, 'development outbox is administrator-only');
     check((await admin.request('/admin/outbox')).text.includes('Open captured token flow'), 'local administrator can inspect captured verification links');
     check((await guest.request('/storage/mail-outbox')).status === 404, 'private capture is not a public storage route');
     const pending = await guest.request(`/account/verify?token=${token}`);
     check(pending.status === 302 && !query('SELECT email_verified_at FROM users WHERE id=?', [Number(newUser.id)])[0].email_verified_at, 'opening a verification link does not consume it before confirmation');
-    check((await verifyLink(guest, token)).text.includes('Email verified.'), 'captured placeholder verification completes the single-use token flow');
-    check((await verifyLink(new Client(), token)).text.includes('invalid, expired or already used'), 'replayed verification link is rejected');
+    query('UPDATE email_verification_tokens SET expires_at=UTC_TIMESTAMP()-INTERVAL 1 SECOND WHERE token_hash=?', [createHash('sha256').update(token).digest('hex')]);
+    check((await verifyLink(new Client(), token)).text.includes('invalid, expired or already used')
+        && query('SELECT status FROM users WHERE id=?', [Number(newUser.id)])[0].status === 'pending', 'expired signup link leaves registration pending');
+    query('UPDATE email_verification_tokens SET created_at=CURRENT_TIMESTAMP()-INTERVAL 2 MINUTE WHERE user_id=?', [Number(newUser.id)]);
+    await registered.request('/account/verification', {});
+    const oldEmailLink = latestToken('Verify your', email);
+    const signupEmail = `signup${suffix}@econsave.test`;
+    query('UPDATE email_verification_tokens SET created_at=CURRENT_TIMESTAMP()-INTERVAL 2 MINUTE WHERE user_id=?', [Number(newUser.id)]);
+    await registered.request('/account/verification', { action: 'email', email: signupEmail, current_password: password });
+    check((await verifyLink(new Client(), oldEmailLink)).text.includes('invalid, expired or already used')
+        && latestToken('Verify your', signupEmail), 'correcting signup email revokes the previous link and sends a new signup link');
+    while (Number(query('SELECT COUNT(*) AS total FROM email_verification_tokens WHERE user_id=?', [Number(newUser.id)])[0].total) < 5) {
+        query('UPDATE email_verification_tokens SET created_at=CURRENT_TIMESTAMP()-INTERVAL 2 MINUTE WHERE user_id=?', [Number(newUser.id)]);
+        await registered.request('/account/verification', {});
+    }
+    query('UPDATE email_verification_tokens SET created_at=CURRENT_TIMESTAMP()-INTERVAL 2 MINUTE WHERE user_id=?', [Number(newUser.id)]);
+    const cappedMessages = captures().length;
+    await registered.request('/account/verification', {});
+    check(captures().length === cappedMessages, 'sixth hourly signup verification request sends no additional message');
+    const replacement = latestToken('Verify your', signupEmail);
+    check((await verifyLink(guest, replacement)).text.includes('Email verified.')
+        && query('SELECT status FROM users WHERE id=?', [Number(newUser.id)])[0].status === 'active', 'signup confirmation activates the customer account');
+    check((await verifyLink(new Client(), replacement)).text.includes('invalid, expired or already used'), 'replayed signup verification link is rejected');
+    check((await resumed.request('/account/verification')).headers.get('location').endsWith('/auth/login'), 'another pending signup session recognizes completed registration');
+    const verifiedAt = query('SELECT email_verified_at FROM users WHERE id=?', [Number(newUser.id)])[0].email_verified_at;
+    const messagesAfterSignup = captures().length;
+    await registered.request('/order/checkout');
+    check((await registered.login(signupEmail)).headers.get('location') === base + '/order/checkout'
+        && (await registered.request('/account')).status === 200, 'completed signup logs in and preserves the requested destination');
+    check(query('SELECT qty FROM cart_items WHERE user_id=? AND product_id=1', [Number(newUser.id)])[0].qty === 2, 'guest cart merges only after completed signup login');
     await registered.request('/account/verification');
     const wrongChange = await registered.request('/account/verification', { action: 'email', email: `changed${suffix}@econsave.test`, current_password: 'wrong' });
     check(wrongChange.text.includes('Check your current password'), 'changing email requires current password');
     const changedEmail = `changed${suffix}@econsave.test`;
-    check((await registered.request('/account/verification', { action: 'email', email: changedEmail, current_password: password })).status === 302 && !query('SELECT email_verified_at FROM users WHERE id=?', [Number(newUser.id)])[0].email_verified_at, 'email change clears verification');
-    query('UPDATE email_verification_tokens SET created_at=CURRENT_TIMESTAMP()-INTERVAL 2 MINUTE WHERE user_id=?', [Number(newUser.id)]);
-    await registered.request('/account/verification');
+    check((await registered.request('/account/verification', { action: 'email', email: changedEmail, current_password: password })).status === 302
+        && query('SELECT email_verified_at FROM users WHERE id=?', [Number(newUser.id)])[0].email_verified_at === verifiedAt
+        && captures().length === messagesAfterSignup, 'email change preserves signup completion without sending verification');
+    const emailSettings = await registered.request('/account/verification');
     await registered.request('/account/verification', {});
-    const changedToken = latestToken('Verify your', changedEmail);
-    query('UPDATE email_verification_tokens SET expires_at=UTC_TIMESTAMP()-INTERVAL 1 SECOND WHERE token_hash=?', [createHash('sha256').update(changedToken).digest('hex')]);
-    check((await verifyLink(new Client(), changedToken)).text.includes('invalid, expired or already used'), 'expired verification link cannot verify changed email');
-    query('UPDATE email_verification_tokens SET created_at=CURRENT_TIMESTAMP()-INTERVAL 2 MINUTE WHERE user_id=?', [Number(newUser.id)]);
-    await registered.request('/account/verification', {});
-    const replacement = latestToken('Verify your', changedEmail);
-    check((await verifyLink(new Client(), replacement)).text.includes('Email verified.'), 'replacement link verifies the current email');
+    check(!emailSettings.text.includes('Request verification email') && captures().length === messagesAfterSignup, 'completed accounts cannot request another verification');
+    await registered.request('/auth/logout');
+    check((await registered.login(changedEmail)).headers.get('location') === base + '/'
+        && captures().length === messagesAfterSignup, 'later login after email change requires no verification');
+    await registered.request('/account');
+    check(!(await registered.request('/order/checkout')).headers.get('location').includes('/account/verification'), 'checkout does not prompt for verification after an email change');
     check((await roles.vendor.client.request('/account/verification')).status === 403, 'username-only privileged accounts do not enter customer verification');
     const localProblem = phpRun('require getenv("ECONSAVE_APP_CONFIG"); require APP_PATH."/core/mail.php"; echo mail_problem();', '', { ECONSAVE_ENV: 'production' });
     check(localProblem.includes('development'), 'local capture refuses production mode');
@@ -236,27 +270,19 @@ require $public . '/index.php';`);
     const forgot = await recovery.request('/auth/forgot', { email: changedEmail });
     const resetToken = latestToken('Reset your', changedEmail);
     check(forgot.text.includes('If an eligible account matches') && resetToken, 'password recovery reuses the same local delivery component');
-    query('UPDATE users SET email_verified_at=NULL WHERE id=?', [Number(newUser.id)]);
-    query('UPDATE email_verification_tokens SET created_at=CURRENT_TIMESTAMP()-INTERVAL 2 MINUTE WHERE user_id=?', [Number(newUser.id)]);
-    await registered.request('/account/verification', {});
-    const oldEmailLink = latestToken('Verify your', changedEmail);
     const finalEmail = `final${suffix}@econsave.test`;
     await registered.request('/account/verification', { action: 'email', email: finalEmail, current_password: password });
-    check((await verifyLink(new Client(), oldEmailLink)).text.includes('invalid, expired or already used')
-        && query('SELECT used_at FROM password_reset_tokens WHERE token_hash=?', [createHash('sha256').update(resetToken).digest('hex')])[0].used_at,
-    'changing email revokes outstanding verification and recovery links');
-    while (Number(query('SELECT COUNT(*) AS total FROM email_verification_tokens WHERE user_id=?', [Number(newUser.id)])[0].total) < 5) {
-        query('UPDATE email_verification_tokens SET created_at=CURRENT_TIMESTAMP()-INTERVAL 2 MINUTE WHERE user_id=?', [Number(newUser.id)]);
-        await registered.request('/account/verification', {});
-    }
-    query('UPDATE email_verification_tokens SET created_at=CURRENT_TIMESTAMP()-INTERVAL 2 MINUTE WHERE user_id=?', [Number(newUser.id)]);
-    const cappedMessages = captures().length;
-    await registered.request('/account/verification', {});
-    check(captures().length === cappedMessages, 'sixth hourly verification request sends no additional message');
-    query('UPDATE users SET email_verified_at=NULL WHERE id=?', [roles.other.id]);
+    check(query('SELECT used_at FROM password_reset_tokens WHERE token_hash=?', [createHash('sha256').update(resetToken).digest('hex')])[0].used_at
+        && captures().length === messagesAfterSignup + 1, 'later email changes revoke recovery links without sending signup verification');
+    query("UPDATE users SET email_verified_at=NULL, status='pending' WHERE id=?", [roles.other.id]);
     const failedVerification = phpRun(`require getenv("ECONSAVE_APP_CONFIG"); require APP_PATH."/core/database.php"; require APP_PATH."/core/helpers.php"; require APP_PATH."/models/user.php"; require APP_PATH."/core/account_security.php"; require APP_PATH."/core/email_verification.php"; echo verification_issue(${roles.other.id}) ? "accepted" : "failed";`, '', { ECONSAVE_MAIL_OUTBOX: router });
     check(failedVerification === 'failed' && query('SELECT used_at FROM email_verification_tokens WHERE user_id=?', [roles.other.id])[0].used_at, 'failed local submission invalidates verification token instead of claiming success');
-    query('UPDATE users SET email_verified_at=UTC_TIMESTAMP() WHERE id=?', [roles.other.id]);
+    query("UPDATE users SET email_verified_at=UTC_TIMESTAMP(), status='active' WHERE id=?", [roles.other.id]);
+    query('UPDATE users SET email_verified_at=NULL WHERE id=?', [Number(newUser.id)]);
+    await registered.request('/auth/logout');
+    check(!(await registered.login(finalEmail)).headers.get('location').includes('/account/verification'), 'existing active customers without a verification timestamp keep login access');
+    await registered.request('/account');
+    check(!(await registered.request('/order/checkout')).headers.get('location').includes('/account/verification'), 'existing active customers without a verification timestamp keep checkout access');
 
     await customer.request('/cart/add', { id: 1, qty: 2 });
     await customer.request('/favorites/update', { id: 1, favorite: 1 });
@@ -327,8 +353,8 @@ require $public . '/index.php';`);
     await customer.request('/account');
     check((await customer.request('/reviews/save', reviewData)).status === 302 && query('SELECT * FROM customer_reviews WHERE user_id=?', [customerId]).length === 1, 'delivered purchase permits a customer review');
     createOrder(Number(newUser.id), 1);
-    check((await registered.request('/reviews/save', reviewData)).headers.get('location').endsWith('/account/verification')
-        && query('SELECT * FROM customer_reviews WHERE user_id=?', [Number(newUser.id)]).length === 0, 'unverified customers cannot submit even with a delivered purchase');
+    check((await registered.request('/reviews/save', { ...reviewData, rating: 4, body: 'A delivered purchase review' })).headers.get('location').includes('/product/detail/1')
+        && query('SELECT * FROM customer_reviews WHERE user_id=?', [Number(newUser.id)]).length === 1, 'active customers can review delivered purchases without another email verification');
     check((await customer.request('/reviews/save', { ...reviewData, csrf: 'bad' })).status === 403, 'customer review changes require CSRF');
     await customer.request('/reviews/save', { ...reviewData, rating: 4, user_id: roles.other.id });
     check(query('SELECT rating FROM customer_reviews WHERE user_id=?', [customerId])[0].rating === 4 && query('SELECT * FROM customer_reviews WHERE user_id=?', [roles.other.id]).length === 0, 'duplicate review updates only its authenticated owner');

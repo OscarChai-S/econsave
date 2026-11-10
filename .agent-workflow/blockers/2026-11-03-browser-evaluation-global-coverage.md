@@ -1,5 +1,15 @@
 # Read-only browser evaluation does not expose every browser global
 
+## Recurrence: native validation message inspection
+
+- Date: 2026-11-10.
+- Context: verify registration error popups after removing persistent helper text.
+- Observable symptom: a read-only locator evaluation returned an empty `validationMessage` while the live accessibility tree showed the native email validation popup.
+- Impact: the evaluated native property could not establish whether the popup was displayed.
+- Likely cause: read-only DOM evaluation does not preserve every browser-managed form-validation property; the exact serialization behavior is unconfirmed.
+- Recovery: used the live accessibility tree and screenshot as the authoritative evidence. Username, email, password, and confirmation popups appeared after invalid submissions; corrected fields cleared their invalid state.
+- Prevention: verify browser-managed popups through live UI state, rather than relying solely on native validation properties in the restricted evaluation scope.
+
 - Date: 2026-11-03.
 - Context: verify that storefront interactions update the existing document without a reload.
 - Intended action: compare `performance.timeOrigin` before and after an interaction through the browser's read-only evaluation API.

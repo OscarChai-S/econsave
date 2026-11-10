@@ -19,7 +19,7 @@ function order_pdf_bytes($order, $items) {
         . '<br>Payment method: ' . e(payment_methods()[$order['payment_method']] ?? $order['payment_method']) . '</p>'
         . '<h3>Delivery details</h3><p>' . e($order['ship_name']) . '<br>' . e($order['ship_phone'])
         . '<br>' . e($order['ship_address']) . '<br>' . e($order['ship_postcode'] . ' ' . $order['ship_city'])
-        . '<br>Delivery slot: ' . e($order['delivery_slot']) . '</p>'
+        . '<br>Requested delivery: ' . e($order['delivery_slot']) . '</p>'
         . '<h3>Items ordered</h3><table cellpadding="6" border="1"><thead><tr>'
         . '<th width="49%"><strong>Item</strong></th><th width="19%"><strong>Unit price</strong></th><th width="12%"><strong>Qty</strong></th><th width="20%"><strong>Line total</strong></th></tr></thead><tbody>';
     foreach ($items as $item) {

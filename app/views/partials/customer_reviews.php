@@ -24,7 +24,7 @@
                 <?php for ($rating = 5; $rating >= 1; $rating--): ?><option value="<?= $rating ?>" <?= (int)$reviewValue['rating'] === $rating ? 'selected' : '' ?>><?= $rating ?> / 5</option><?php endfor; ?>
             </select></div>
             <div class="field"><label for="customer-review-body">Your experience with this product</label><textarea id="customer-review-body" name="body" rows="4" minlength="3" maxlength="2000" required><?= e($reviewValue['body']) ?></textarea></div>
-            <p class="hint">One review per customer and product. Only delivered purchases qualify. Email verification is required to submit.</p>
+            <p class="hint">One review per customer and product. Only delivered purchases qualify.</p>
             <button class="btn" type="submit">Save customer review</button>
         </form>
         <?php if ($ownReview): ?>

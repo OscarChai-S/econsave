@@ -202,7 +202,12 @@ document.addEventListener('submit', async event => {
         });
         document.querySelectorAll('[data-favorite-button]').forEach(button => {
             const favorite = favorites.has(button.dataset.favoriteId);
-            const label = (favorite ? 'Remove ' : 'Add ') + button.dataset.favoriteName + (favorite ? ' from favorites' : ' to favorites');
+            let label = (favorite ? 'Remove ' : 'Add ') + button.dataset.favoriteName + (favorite ? ' from favorites' : ' to favorites');
+            const textLabel = button.querySelector('[data-favorite-label]');
+            if (textLabel) {
+                textLabel.textContent = favorite ? 'Saved' : 'Save';
+                label = textLabel.textContent + '. ' + label;
+            }
             button.setAttribute('aria-pressed', String(favorite));
             button.setAttribute('aria-label', label);
             button.title = label;
@@ -294,29 +299,6 @@ document.addEventListener('submit', async event => {
     });
 })();
 
-(function () {
-    const date = document.getElementById('co_date');
-    const slot = document.getElementById('co_slot');
-    if (!date || !slot) return;
-    const options = [...slot.querySelectorAll('option[data-date]')];
-    const placeholder = slot.querySelector('option[value=""]');
-    function updateTimes() {
-        let available = false;
-        options.forEach(option => {
-            const matches = option.dataset.date === date.value;
-            option.disabled = !matches;
-            option.hidden = !matches;
-            option.textContent = option.dataset.time;
-            if (matches) available = true;
-        });
-        if (slot.selectedOptions[0]?.disabled) slot.value = '';
-        slot.disabled = !available;
-        placeholder.textContent = available ? 'Choose a delivery time' : (date.value ? 'No delivery times on this date' : 'Choose a delivery date first');
-    }
-    date.addEventListener('change', updateTimes);
-    updateTimes();
-})();
-
 // ---------- Colour vision mode (Settings page) ----------
 (function () {
     const radios = document.querySelectorAll('input[name="cb_mode"]');
@@ -371,12 +353,25 @@ document.addEventListener('submit', async event => {
         const msg = result === true ? '' : result;
         const out = form.querySelector('.field-error[data-for="' + input.name + '"]');
         if (out) out.textContent = msg;
+        if (form.dataset.validation === 'popup') input.setCustomValidity(msg);
         if (msg) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
         return !msg;
     }
 
     forms.forEach(form => {
+        const popup = form.dataset.validation === 'popup';
         const inputs = [...form.querySelectorAll('input[name]')].filter(i => rules[i.name]);
+        let firstServerError = null;
+        if (popup) {
+            inputs.forEach(input => {
+                const out = form.querySelector('.field-error[data-for="' + input.name + '"]');
+                if (!out) return;
+                const message = out.textContent.trim();
+                input.setCustomValidity(message);
+                out.hidden = true;
+                if (message && !firstServerError) firstServerError = input;
+            });
+        }
         inputs.forEach(i => {
             i.addEventListener('blur', () => check(form, i));
             i.addEventListener('input', () => { if (i.hasAttribute('aria-invalid')) check(form, i); });
@@ -384,8 +379,12 @@ document.addEventListener('submit', async event => {
         form.addEventListener('submit', e => {
             let firstBad = null;
             inputs.forEach(i => { if (!check(form, i) && !firstBad) firstBad = i; });
-            if (firstBad) { e.preventDefault(); firstBad.focus(); }
+            if (firstBad) {
+                e.preventDefault();
+                if (popup) firstBad.reportValidity(); else firstBad.focus();
+            }
         });
+        if (firstServerError) requestAnimationFrame(() => firstServerError.reportValidity());
     });
 })();
 
@@ -846,11 +845,6 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
             if (!res.ok || !fresh || !doc.querySelector('.side-nav')) throw new Error('not a panel page');
             if (mine !== token) return;
             main.innerHTML = fresh.innerHTML;
-            const currentBack = document.querySelector('.page-navigation');
-            const freshBack = doc.querySelector('.page-navigation');
-            if (currentBack && freshBack) currentBack.replaceWith(freshBack);
-            else if (currentBack) currentBack.remove();
-            else if (freshBack) document.getElementById('main').prepend(freshBack);
             enhanceFormAccessibility(main);
             document.title = doc.title;
             if (push) history.pushState(null, '', url);

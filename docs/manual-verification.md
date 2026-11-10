@@ -58,9 +58,9 @@ For each case, record **Pass**, **Fail** or **Blocked**, the browser/viewport, a
 
 ### T04 — Customer registration and validation
 
-**Steps:** Open Create account. Submit a name of `1`, malformed email, invalid mobile, weak password and mismatched confirmation. Correct the fields and register Customer A, then try the same email again. Inspect the account in Admin → Users.
+**Steps:** Open Create account. Submit a name of `1`, malformed email, invalid mobile, weak password and mismatched confirmation. Correct the fields and register Customer A, then try the same email again. Before confirming email, try logging in and opening My account. Confirm the signup link through the disposable environment's configured mail capture, then log in. Inspect the account in Admin → Users. Change the customer email using the current password, log out and log in again, and continue to checkout with a cart and delivery address.
 
-**Expected:** Invalid inputs show field errors and create no account. Valid registration redirects to login. Duplicate email is rejected. The account is an active **Customer**, with no photo; public registration does not offer Admin or Staff.
+**Expected:** Invalid inputs show field errors and create no account. Valid registration opens signup email verification with a pending **Customer** and no authenticated customer session. Duplicate email is rejected. A correct login before confirmation resumes signup verification. Confirming the link activates the customer account; repeated use fails. Later logins, email changes and checkout do not request or send another verification. The account has no photo; public registration does not offer Admin or Staff.
 
 ### T05 — Login and logout
 
@@ -209,29 +209,29 @@ DROP TRIGGER IF EXISTS qa_manual_photo_failure;
 
 ## Product, cart and order regression
 
-### T23 — Administrator creates a product with a photo
+### T23 — Vendor creates a product with a photo
 
-**Steps:** As Admin, use Products → Add product. Try a blank name, invalid price and negative stock, then correct the form with a unique test name, a category, price RM4.25, stock 10, a supported unit and a valid product image. Publish the product.
+**Steps:** As Vendor, use My products → Add product. Try a blank name, invalid price and negative stock, then correct the form with a unique test name, a category, price RM4.25, stock 10, a supported unit and a valid product image. Submit the product for review. As Staff, approve it.
 
-**Expected:** Invalid values show errors and do not create a listing. The valid product appears in the administrator list and storefront with its price, stock and image. Product uploads continue using their existing public product-image flow; they do not become private profile photos.
+**Expected:** Invalid values show errors and do not create a listing. The valid product belongs to the vendor and appears in the administrator list, then in the storefront after approval with its price, stock and image. Product uploads continue using their existing public product-image flow; they do not become private profile photos.
 
 ### T24 — Product edits, search and permissions
 
-**Steps:** Edit the test product's name/description as Admin and save. Find it through Admin product search and Shop search, then inspect its detail page. As Customer B and an unrelated Vendor, request `/sell/edit/<TEST_PRODUCT_ID>`.
+**Steps:** Edit the test product's name/description as its Vendor and submit for review; approve it as Staff. Find it through Admin product search and Shop search, then inspect its detail page. As Admin and Customer B, request `/sell` and `/sell/edit/<TEST_PRODUCT_ID>` directly and attempt a POST. As an unrelated Vendor, request the edit URL.
 
-**Expected:** The edited data persists in the appropriate views. The customer receives 403; the unrelated vendor cannot edit the administrator-owned product. No unauthorized edit changes the listing.
+**Expected:** The edited data persists in the appropriate views. Administrators and customers receive 403 from selling routes; the unrelated vendor cannot edit the product. Administrator pages have no selling links or main header navigation, and sections have no shared back strip. Administrators can still remove products through Products → Remove. No unauthorized edit changes the listing.
 
 ### T25 — Cart quantities and totals
 
-**Steps:** As Customer A with an empty basket, add one test product, change its quantity to two and save. Refresh, log out, then log back in as Customer A. Check the saved basket from another browser too. Log out and sign in as Customer B to check account isolation, then return to Customer A. Try a quantity above available stock, review the adjustment, then restore quantity two before continuing.
+**Steps:** As Customer A with an empty basket, add one test product, change its quantity to two and save. Confirm the cart badge and cart description show one item. Add the same product again and confirm it still has one row and the badge still shows one. Add a different product from the same category and confirm the badge, description and row count become two. Remove that second product and restore the first product's quantity to two. Refresh, log out, then log back in as Customer A. Check the saved basket from another browser too. Log out and sign in as Customer B to check account isolation, then return to Customer A. Try a quantity above available stock, review the adjustment, then restore quantity two before continuing.
 
-**Expected:** The saved basket contains two items and subtotal RM8.50. Delivery is RM5.00 below RM100, so the total is RM13.50. Refresh, logout/login and another browser retain the saved valid quantity for Customer A. The logged-out visitor and Customer B cannot see Customer A's basket. Excess quantities cannot be ordered without stock validation/review. Saving a basket does not deduct stock.
+**Expected:** Each product ID appears once, and the badge counts unique products regardless of quantity or category. The final saved basket contains one product with quantity two and subtotal RM8.50. Delivery is RM5.00 below RM100, so the total is RM13.50. Refresh, logout/login and another browser retain the saved valid quantity and unique product count for Customer A. The logged-out visitor and Customer B cannot see Customer A's basket. Excess quantities cannot be ordered without stock validation/review. Saving a basket does not deduct stock.
 
 ### T26 — Checkout, member history and administrator order access
 
 **Precondition:** Customer A's basket has two RM4.25 items and no other products; initial stock is 10.
 
-**Steps:** Save a valid delivery address if needed. Choose an offered future calendar date and time, select Cash on delivery, and place the order. Record its number, then inspect My orders, its detail page, Admin → Orders and the product stock. Request the same order detail URL as Customer B.
+**Steps:** Save a valid delivery address if needed. Choose an offered future calendar date, select Cash on delivery, and place the order without selecting a delivery time. Record its number, then inspect My orders, its detail page, Admin → Orders and the product stock. Request the same order detail URL as Customer B.
 
 **Expected:** One order is created with quantity two, subtotal RM8.50, delivery RM5.00 and total RM13.50. Stock becomes eight and the basket clears, including after logout/login. The member and Admin see the order; Customer B receives 404. No payment provider is called.
 

@@ -7,11 +7,6 @@
     <?php else: ?>
         <div class="product-img" aria-label="<?= e($p['name']) ?>"><?= product_visual($p) ?></div>
     <?php endif; ?>
-    <?php if (can_buy($_SESSION['user']['role'] ?? 'customer')): ?>
-        <div class="product-favorite">
-            <?php $favoriteProduct = $p; require APP_PATH . '/views/partials/favorite_form.php'; ?>
-        </div>
-    <?php endif; ?>
     <div class="product-body">
         <h3><?php if ($productAvailable): ?><a href="<?= BASE_URL ?>/product/detail/<?= (int)$p['id'] ?>"><?= e($p['name']) ?></a><?php else: ?><?= e($p['name']) ?><?php endif; ?></h3>
         <p class="price"><?= money($p['price']) ?> <small><?= e($p['unit']) ?></small></p>
@@ -32,6 +27,11 @@
                 <input type="hidden" name="qty" value="1">
                 <button class="btn" type="submit">Add to cart</button>
             </form>
+        <?php endif; ?>
+        <?php if (can_buy($_SESSION['user']['role'] ?? 'customer')): ?>
+            <div class="product-favorite">
+                <?php $favoriteProduct = $p; $favoriteTextOnly = true; require APP_PATH . '/views/partials/favorite_form.php'; unset($favoriteTextOnly); ?>
+            </div>
         <?php endif; ?>
     </div>
 </article>

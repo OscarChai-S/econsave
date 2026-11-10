@@ -1,10 +1,10 @@
 # Account identities, provisioning and recovery
 
-Customer verification and shared mail extend these account rules. See [customer-features.md](customer-features.md) for migration 011, explicit local capture, checkout/review verification policy and temporary login blocking. Username-only privileged login and administrator recovery authorization remain in force. The historical verification results below describe the earlier account-system release.
+Customer verification and shared mail extend these account rules. See [customer-features.md](customer-features.md) for migration 011, explicit local capture, signup-only email verification and temporary login blocking. Username-only privileged login and administrator recovery authorization remain in force. The historical verification results below describe the earlier account-system release.
 
 | Role | Creation | Login | Recovery |
 | --- | --- | --- | --- |
-| Customer | Public registration: username, full name, email, mobile and password | Username or customer email, plus password | Stored customer email and single-use token; administrator review when email is unavailable |
+| Customer | Public registration: username, full name, email, mobile and password; one email confirmation completes signup | Username or customer email, plus password | Stored customer email and single-use token; administrator review when email is unavailable |
 | Vendor | Public business application without login or customer registration; an administrator creates the vendor account after review | Username and password only | Administrator-reviewed request and temporary-password handoff |
 | Staff | Authorized administrator provisions the account | Username and password only | Administrator-reviewed reset |
 | Admin | Authorized administrator provisions the account | Username and password only | Another administrator, explicitly configured owner email, or local owner CLI |
@@ -34,7 +34,7 @@ Optional fresh demo seeds use `demo_customer`, `demo_vendor`, `demo_staff` and `
 
 ## Vendor applications
 
-Anyone can open **Become a vendor** from the footer, guest settings menu, login page or customer registration page. The dedicated `/vendor/apply` page accepts store/SSM/contact details without a login or customer account. Applicants request administrator handoff or verified contact email. Submission creates only an application; it never creates a customer or vendor account.
+Anyone can open **Become a vendor** from the guest settings menu, login page or customer registration page. The dedicated `/vendor/apply` page accepts store/SSM/contact details without a login or customer account. Applicants request administrator handoff or verified contact email. Submission creates only an application; it never creates a customer or vendor account.
 
 Guests are redirected to `/vendor/application` after submission. Access is tied to their server-side browser session; an application reference or submitted ID does not grant access from another session. Guests can check the decision, withdraw a submitted application, or revise and resubmit a rejected/withdrawn application while retaining the same record and audit history. The status page explains the session limit and provides a reference for support if the session is lost.
 

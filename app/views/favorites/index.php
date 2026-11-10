@@ -2,9 +2,6 @@
     <div class="wrap">
         <h1 tabindex="-1" data-favorites-heading>Favorites</h1>
         <p class="lead">Keep the products you like here. Add them to your cart when you're ready.</p>
-        <?php if (empty($_SESSION['user'])): ?>
-            <p class="hint"><a href="<?= BASE_URL ?>/auth/login?next=%2Ffavorites">Log in</a> to keep your favorites across visits and devices.</p>
-        <?php endif; ?>
     </div>
 </section>
 

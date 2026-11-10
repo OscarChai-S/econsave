@@ -28,6 +28,20 @@ function admin_products() {
     render('admin/products', ['title' => 'Manage products', 'products' => $products, 'q' => $q]);
 }
 
+function admin_product_archive() {
+    require_role(['admin']);
+    post_only();
+    $product = product_find((int)post_str('id'));
+    if ($product === false) db_fail();
+    if (!$product) {
+        notice('Product not found.', 'error');
+    } else {
+        if (!product_archive($product['id'])) db_fail();
+        notice('"' . $product['name'] . '" was removed from the shop.');
+    }
+    back_to('/admin/products');
+}
+
 function admin_orders() {
     require_role(['admin']);
     $q = (isset($_GET['q']) && is_string($_GET['q'])) ? trim($_GET['q']) : '';

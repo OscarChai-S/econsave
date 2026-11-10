@@ -1,5 +1,14 @@
 # Chat tool discovery omitted available app tools
 
+## Recurrence: progress-plan discovery
+
+- Date: 2026-11-10.
+- Context: look for the progress-plan tool described by the execution guidance during interface cleanup.
+- Observable symptom: searching for `+mcp__codex_app update_plan` returned `Found 0 tools`; no directly exposed progress-plan tool was available.
+- Impact: a structured plan could not be created through the documented tool surface.
+- Recovery: continued the authorized repository work with concise progress updates.
+- Prevention: use only exposed APIs; an absent planning tool must not block implementation.
+
 - Date: 2026-11-10.
 - Context: create a user-requested implementation chat in the current project.
 - Intended action: discover the app's project-listing and chat-creation tools before using them.

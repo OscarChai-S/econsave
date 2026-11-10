@@ -1,5 +1,15 @@
 # Browser selection did not create a local browser variable
 
+## Recurrence: failed tab assignment
+
+- Date: 2026-11-10.
+- Context: recover a browser tab binding after the initial URL-only call failed.
+- Exact error: `tab is not defined`.
+- Cause: the failed initial declaration did not leave a usable binding, and the recovery call assigned to the absent variable.
+- Impact: the browser was selected and page state was returned, but the local handle was unavailable.
+- Recovery: explicitly declared a new `authTab` binding with the browser option; navigation and accessibility inspection succeeded.
+- Prevention: after an initialization failure, declare a fresh named handle instead of assuming the previous assignment completed.
+
 - Date: 2026-11-06.
 - Context: inspect viewport documentation while verifying a shop filter through the computer-use JavaScript session.
 - Intended action: use `browser.capabilities.get('viewport')` after binding a tab.
