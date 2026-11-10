@@ -1,8 +1,0 @@
-home button (back button is not really there) not to clear (vendor centre, customer also)
-user guidance for validation e.g. email does not say what wrong
-for cart when user use scroll wheel it doesnt auto updates, also float number
-checkout process the summary stick weird
-vendor should sell only
-staff should not buy or sell
-staff inventory, set stock not logic
-admin should not be able to list product as other vendor

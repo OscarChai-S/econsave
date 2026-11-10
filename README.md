@@ -1,10 +1,9 @@
-
-
-## Last Commited, 6 Nov 2026, 11:54 AM
+## Last Commited, 10 Nov 2026, 08:15 AM
 
 # Requirements
 
 For customer email verification, product galleries, PDF confirmations, reviews and login blocking, see [customer feature setup](econsave/docs/customer-features.md). Existing databases use the additive migration-011 upgrade script; do not reimport the setup snapshot. The installed coursework configuration uses private local email capture and sends no external email.
+
 - Download **XAMPP**
 
 # Environment
