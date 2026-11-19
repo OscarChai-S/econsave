@@ -43,7 +43,7 @@ One import includes the following application tables:
 | `products` | Vendor/category links; stock and pricing; images; review status and notes; brand, origin, ingredients and storage information |
 | `cart_items` | Saved quantities per account and product, with automatic cleanup when an account or product is deleted |
 | `favorite_items` | Unique favorite products per account, without quantities; automatic cleanup when an account or product is deleted |
-| `email_verification_tokens` | Hashed, expiring, single-use customer email verification links and resend limits |
+| `email_verification_tokens` | Legacy pending-customer verification links and resend limits; new signups stage hashes privately outside the database until confirmation creates the user |
 | `login_attempts` | Persistent account/requester failure counters and temporary block expiry |
 | `product_images` | Ordered product gallery with compatibility cover in `products.image` |
 | `customer_reviews` | Unique customer/product ratings, purchase-linked eligibility and moderation |

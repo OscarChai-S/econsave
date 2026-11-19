@@ -2,7 +2,7 @@
 
 # Requirements
 
-For customer email verification, product galleries, PDF confirmations, reviews and login blocking, see [customer feature setup](econsave/docs/customer-features.md). Existing databases use the additive migration-011 upgrade script; do not reimport the setup snapshot. The installed coursework configuration uses private local email capture and sends no external email.
+For customer email verification, product galleries, PDF confirmations, reviews and login blocking, see [customer feature setup](econsave/docs/customer-features.md). Existing databases use the additive migration-011 upgrade script; do not reimport the setup snapshot. For real inbox delivery, follow [Gmail setup](docs/gmail-email.md) and enter the sending address and Google App Password through the local helper. The selected Gmail transport needs these private credentials before it can send.
 
 - Download **XAMPP**
 
@@ -36,7 +36,7 @@ Use the [detailed manual verification cases](econsave/docs/manual-verification.m
 
 # Storefront and account recovery
 
-Public registration creates customers only and requires one email confirmation to finish account creation. Later logins, email changes, checkout and customer reviews do not require email verification. Customers log in with a username or customer email; vendors, staff and administrators use usernames only. Anyone can open **Become a vendor** at `/vendor/apply` and submit business/contact details without logging in or creating a customer account. An administrator creates the vendor account after review. Staff/admin accounts are created internally. Generated credentials expire after 24 hours and require a first-login password change. See [account setup, recovery and demonstration](docs/account-system.md).
+Public registration creates customers only and saves the account to the database only after successful email confirmation. Unconfirmed details are staged in expiring private storage; failed delivery or verification creates no account. Later logins, email changes, checkout and customer reviews do not require email verification. Customers log in with a username or customer email; vendors, staff and administrators use usernames only. Anyone can open **Become a vendor** at `/vendor/apply` and submit business/contact details without logging in or creating a customer account. An administrator creates the vendor account after review. Staff/admin accounts are created internally. Generated credentials expire after 24 hours and require a first-login password change. See [account setup, recovery and demonstration](docs/account-system.md).
 
 For an existing database with account migration `010`, apply `econsave/database/migrations/012_allow_guest_vendor_applications.sql` to enable guest vendor requests. It preserves existing applications and accounts and is safe to repeat. Guests can view, withdraw or revise their application in the same browser session. Run `node econsave/scripts/verify-vendor-applications.mjs` for isolated submission, privacy, review and provisioning checks.
 
@@ -46,7 +46,7 @@ For an existing database with migrations `001`–`004`, apply `005_add_support_a
 
 The Help page saves requests to the administrator's Support inbox, including when email recovery is unavailable. Administrators must verify identity before helping with account access; a help request never grants access by itself.
 
-Password reset email is disabled until a mail transport is configured in PHP. Set `ECONSAVE_RESET_MAIL_ENABLED=1`, `ECONSAVE_MAIL_FROM` to a valid sender, and `ECONSAVE_PUBLIC_URL` to the canonical public application URL. Use HTTPS outside localhost. Restart Apache after changing its environment. Reset tokens are hashed in the database, expire after 30 minutes, and are consumed once; successful reset invalidates other reset links and existing authenticated sessions when they next refresh. Test delivery with a controlled mailbox before enabling this in a deployed environment.
+Password reset email uses the same configured transport as signup verification. For Gmail, run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\configure-gmail.ps1` from the repository root; credentials are entered locally through a hidden prompt and saved outside version control. Set `ECONSAVE_PUBLIC_URL` to the canonical public application URL and use HTTPS outside localhost. Restart Apache after changing its environment; private Gmail-file changes apply on the next request. Reset tokens are hashed in the database, expire after 30 minutes, and are consumed once; successful reset invalidates other reset links and existing authenticated sessions when they next refresh. Test delivery with a controlled mailbox before enabling this in a deployed environment.
 
 See [password recovery setup and verification](econsave/docs/password-recovery.md) for XAMPP, local SMTP capture, the CLI configuration probe and deployment settings. Failed transport submissions invalidate their reset token and emit a diagnostic without email addresses or reset links.
 

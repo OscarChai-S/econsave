@@ -27,7 +27,7 @@ function user_find_for_login($identifier) {
 
 function user_create_customer($name, $username, $email, $phone, $passwordHash) {
     return db_query(
-        "INSERT INTO users (full_name, username, email, phone, password_hash, role, status) VALUES (?, ?, ?, ?, ?, 'customer', 'pending')",
+        "INSERT INTO users (full_name, username, email, phone, password_hash, role, status, email_verified_at) VALUES (?, ?, ?, ?, ?, 'customer', 'active', UTC_TIMESTAMP())",
         'sssss', [$name, $username, $email, $phone, $passwordHash]
     );
 }

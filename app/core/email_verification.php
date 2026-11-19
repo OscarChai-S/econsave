@@ -1,6 +1,7 @@
 <?php
 
 require_once APP_PATH . '/core/mail.php';
+require_once APP_PATH . '/core/registration.php';
 
 function verification_issue($userId) {
     if (mail_problem() !== null || !db_begin()) return false;
@@ -28,6 +29,7 @@ function verification_issue($userId) {
 
 function verification_consume($token) {
     if (!preg_match('/^[a-f0-9]{64}$/D', $token)) return false;
+    if (registration_consume($token)) return true;
     $hash = hash('sha256', $token);
     $rows = db_query('SELECT user_id FROM email_verification_tokens WHERE token_hash = ?', 's', [$hash]);
     if (!$rows || !db_begin()) return false;

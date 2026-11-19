@@ -1,10 +1,14 @@
 # Password recovery configuration and demonstration
 
-Recovery uses the shared mail component. External delivery is disabled by default. No SMTP credentials or external email account are included. The installed coursework configuration explicitly enables private local capture; see [customer-features.md](customer-features.md) for `ECONSAVE_MAIL_MODE`, the protected administrator outbox and real transport setup.
+Recovery uses the shared mail component. External delivery requires private credentials or a configured PHP transport; no sending account or credentials are included. For the selected Gmail integration, follow [Gmail setup](gmail-email.md). See [customer-features.md](customer-features.md) for `ECONSAVE_MAIL_MODE` and optional private local capture.
 
 Email self-service is for customers. Vendors/staff use administrator-reviewed username access requests; administrators have peer-admin and explicitly configured owner recovery. See [account-system.md](account-system.md) for these flows, administrator notifications and local owner recovery. A sender/support address does not grant access to other accounts or enable privileged email login.
 
 ## Configure the web runtime
+
+For Gmail, run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\configure-gmail.ps1` from the repository root and enter the sending address and Google App Password locally. This sets up the shared Gmail transport for signup verification and recovery without modifying XAMPP's mail settings. Private-file changes take effect on the next request. Set the canonical application URL as described below and confirm controlled-mailbox receipt.
+
+For an existing PHP mail relay, use the following alternative:
 
 1. Apply database migration `005` if `password_reset_tokens` is missing. Fresh installations already include it.
 2. Configure PHP's mail transport in the `php.ini` actually loaded by Apache. On Windows, `SMTP` and `smtp_port` can target a local, unauthenticated SMTP relay. For an authenticated or TLS mail provider, configure an appropriate sendmail-compatible transport/relay and `sendmail_path`; supply your own provider settings and credentials outside the repository.
@@ -19,14 +23,14 @@ Email self-service is for customers. Vendors/staff use administrator-reviewed us
 4. Use HTTPS in deployment. HTTP is accepted only for `localhost`, `127.0.0.1` or `[::1]`. Reset links use the configured canonical URL, not the request's Host header.
 5. Restart Apache after changing its environment or PHP configuration. A CLI process can have different settings; verify both CLI and web delivery.
 
-Run `C:\xampp\php\php.exe --ini` to locate the CLI configuration. The following probe validates the application settings; with a recipient argument it also asks PHP to send a harmless message without creating a reset token:
+Run `C:\xampp\php\php.exe --ini` to locate the CLI configuration. The following probe validates the application settings; with a recipient argument it submits a harmless message through the selected shared transport without creating a reset token:
 
 ```powershell
 C:\xampp\php\php.exe econsave/scripts/check-reset-mail.php
 C:\xampp\php\php.exe econsave/scripts/check-reset-mail.php controlled-mailbox@example.test
 ```
 
-Use an address you control. A successful `mail()` return means transport acceptance; confirm receipt separately. When submission fails, recovery invalidates that token and logs a generic diagnostic. Public responses remain identical for eligible, unknown and suspended accounts.
+Use an address you control. A successful transport submission means acceptance; confirm receipt separately. When submission fails, recovery invalidates that token and logs a generic diagnostic. Public responses remain identical for eligible, unknown and suspended accounts.
 
 ## Local verification without real delivery
 

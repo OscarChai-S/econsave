@@ -282,7 +282,7 @@ function menu_links($role) {
     $out[] = ['My account', '/account'];
     if ($role === 'customer') $out[] = ['Apply to sell', '/vendor/apply'];
     if (can_buy($role)) $out[] = ['My orders', '/order/history'];
-    $out[] = ['Colour vision', '/settings'];
+    $out[] = ['Theme', '/settings'];
     return $out;
 }
 

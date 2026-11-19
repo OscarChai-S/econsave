@@ -28,12 +28,19 @@ function auth_login() {
             if ($loginProblem) {
                 $errors['form'] = $loginProblem;
             } elseif ($user) {
-                if ($user['status'] === 'suspended') {
+                if (!empty($user['registration_id'])) {
+                    session_regenerate_id(true);
+                    unset($_SESSION['registration_user_id']);
+                    $_SESSION['registration_id'] = $user['registration_id'];
+                    notice('Verify your email to finish creating your account. Your account has not been saved yet.');
+                    redirect('/account/verification');
+                } elseif ($user['status'] === 'suspended') {
                     $errors['form'] = 'This account has been suspended.'
                         . (!empty($user['suspend_reason']) ? ' Reason: ' . $user['suspend_reason'] : '')
                         . ' Please contact Econsave support.';
                 } elseif ($user['role'] === 'customer' && $user['status'] === 'pending') {
                     session_regenerate_id(true);
+                    unset($_SESSION['registration_id']);
                     $_SESSION['registration_user_id'] = (int)$user['id'];
                     notice('Verify your email to finish creating your account.');
                     redirect('/account/verification');
@@ -43,7 +50,7 @@ function auth_login() {
                     $errors['form'] = db_error_message();
                 } else {
                     session_regenerate_id(true);
-                    unset($_SESSION['registration_user_id']);
+                    unset($_SESSION['registration_user_id'], $_SESSION['registration_id']);
                     $_SESSION['user'] = [
                         'id' => $user['id'], 'name' => $user['full_name'], 'username' => $user['username'],
                         'email' => $user['email'], 'contact_email' => $user['contact_email'], 'role' => $user['role'],
@@ -96,15 +103,18 @@ function auth_register() {
                 if ($byUsername) $errors['username'] = 'This username is already in use.';
                 if ($byEmail) $errors['email'] = 'This email is already registered. Try logging in.';
                 if (!$errors) {
-                    if (user_create_customer($old['full_name'], $old['username'], $old['email'], $phone, password_hash($password, PASSWORD_DEFAULT))) {
-                        $newUserId = db_insert_id();
+                    [$registrationId, $registrationError] = registration_start([
+                        'full_name' => $old['full_name'], 'username' => $old['username'], 'email' => $old['email'],
+                        'phone' => $phone, 'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                    ]);
+                    if (!$registrationError) {
                         session_regenerate_id(true);
-                        $_SESSION['registration_user_id'] = (int)$newUserId;
-                        verification_issue($newUserId);
-                        notice('Check your email to finish creating your account.');
+                        unset($_SESSION['registration_user_id']);
+                        $_SESSION['registration_id'] = $registrationId;
+                        notice('Check your email to finish creating your account. Your account will be saved only after verification.');
                         redirect('/account/verification');
                     }
-                    $errors['form'] = db_last_errno() === 1062 ? 'That username or email is already registered.' : db_error_message();
+                    $errors['form'] = $registrationError;
                 }
             }
         }

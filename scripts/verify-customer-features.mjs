@@ -21,6 +21,7 @@ const environment = {
     ...process.env, ECONSAVE_DB_NAME: database, ECONSAVE_APP_CONFIG: path.join(root, 'app/config/config.php'),
     ECONSAVE_ENV: 'development', ECONSAVE_MAIL_MODE: 'local', ECONSAVE_MAIL_FROM: 'sender@econsave.test',
     ECONSAVE_MAIL_OUTBOX: path.join(temporary, 'outbox'), ECONSAVE_PUBLIC_DIR: path.join(root, 'public'),
+    ECONSAVE_REGISTRATION_STORAGE: path.join(temporary, 'registrations'),
 };
 let server;
 let output = '';
@@ -107,6 +108,22 @@ function captures() {
 function latestToken(subject, recipient) {
     const rows = captures().filter(message => message.subject.includes(subject) && (!recipient || message.to === recipient));
     return rows.at(-1)?.body.match(/token=([a-f0-9]{64})/)?.[1];
+}
+
+function registrationState(update) {
+    const filename = path.join(environment.ECONSAVE_REGISTRATION_STORAGE, 'pending.json');
+    const state = JSON.parse(readFileSync(filename, 'utf8'));
+    if (update) {
+        update(state);
+        writeFileSync(filename, JSON.stringify(state));
+    }
+    return state;
+}
+
+function ageRegistrationRequests() {
+    registrationState(state => {
+        for (const request of state.requests) request.created_at -= 120;
+    });
 }
 
 async function verifyLink(client, token) {
@@ -196,8 +213,11 @@ require $public . '/index.php';`);
     const email = `${username}@econsave.test`;
     const registration = await registered.request('/auth/register', { username, email, full_name: 'Feature Newcustomer', phone: '0123456789', password, confirm_password: password, role: 'admin' });
     check(registration.status === 302 && registration.headers.get('location').endsWith('/account/verification'), 'registration opens signup verification immediately');
-    const newUser = query('SELECT * FROM users WHERE username=?', [username])[0];
-    check(newUser.role === 'customer' && newUser.status === 'pending' && !newUser.email_verified_at, 'new registrations remain pending until signup verification');
+    check(query('SELECT * FROM users WHERE username=? OR email=?', [username, email]).length === 0,
+        'unconfirmed signup creates no user account in the database');
+    const [registrationId, staged] = Object.entries(registrationState().drafts).find(([, draft]) => draft.username === username);
+    check(staged.password_hash !== password && /^\$2[aby]\$/.test(staged.password_hash),
+        'temporary signup stores a password hash outside the database');
     const resumed = new Client();
     check((await resumed.login(email)).headers.get('location').endsWith('/account/verification')
         && (await resumed.request('/account/verification')).text.includes('Finish creating your account'), 'correct password resumes unfinished signup in another session');
@@ -205,7 +225,9 @@ require $public . '/index.php';`);
         && (await registered.request('/order/checkout')).headers.get('location').includes('/auth/login'), 'pending registration does not grant an authenticated customer session');
     check((await registered.request('/account/verification')).text.includes('during signup'), 'signup explains the one-time email requirement');
     const token = latestToken('Verify your', email);
-    check(token?.length === 64 && query('SELECT token_hash FROM email_verification_tokens WHERE user_id=?', [Number(newUser.id)])[0].token_hash === createHash('sha256').update(token).digest('hex'), 'local capture contains verification link while database stores only hash');
+    check(token?.length === 64 && staged.token_hash === createHash('sha256').update(token).digest('hex')
+        && query('SELECT * FROM email_verification_tokens').length === 0,
+        'signup token is hashed in private staging without creating database token records');
     check((await registered.request('/cart/add', { id: 1, qty: 2 })).status === 302 && (await registered.request('/favorites/update', { id: 1, favorite: 1 })).status === 302, 'guest shopping drafts remain available during signup');
     const beforeResend = captures().length;
     await registered.request('/account/verification', {});
@@ -213,32 +235,110 @@ require $public . '/index.php';`);
     check((await guest.request('/admin/outbox')).status === 302 && (await registered.request('/admin/outbox')).status === 302 && (await roles.staff.client.request('/admin/outbox')).status === 403, 'development outbox is administrator-only');
     check((await admin.request('/admin/outbox')).text.includes('Open captured token flow'), 'local administrator can inspect captured verification links');
     check((await guest.request('/storage/mail-outbox')).status === 404, 'private capture is not a public storage route');
+    check((await guest.request('/storage/pending-registrations/pending.json')).status === 404, 'temporary signup details are not publicly accessible');
     const pending = await guest.request(`/account/verify?token=${token}`);
-    check(pending.status === 302 && !query('SELECT email_verified_at FROM users WHERE id=?', [Number(newUser.id)])[0].email_verified_at, 'opening a verification link does not consume it before confirmation');
-    query('UPDATE email_verification_tokens SET expires_at=UTC_TIMESTAMP()-INTERVAL 1 SECOND WHERE token_hash=?', [createHash('sha256').update(token).digest('hex')]);
+    check(pending.status === 302 && query('SELECT * FROM users WHERE username=?', [username]).length === 0, 'opening a verification link does not create the account before confirmation');
+    const invalidCsrf = new Client();
+    await invalidCsrf.request(`/account/verify?token=${token}`);
+    await invalidCsrf.request('/account/verify');
+    check((await invalidCsrf.request('/account/verify', { csrf: 'invalid' })).status === 403
+        && query('SELECT * FROM users WHERE username=?', [username]).length === 0, 'invalid verification CSRF creates no account');
+    check((await verifyLink(new Client(), 'a'.repeat(64))).text.includes('invalid, expired or already used')
+        && query('SELECT * FROM users WHERE username=?', [username]).length === 0, 'unknown verification token creates no account');
+    registrationState(state => { state.drafts[registrationId].token_expires_at = Math.floor(Date.now() / 1000) - 1; });
     check((await verifyLink(new Client(), token)).text.includes('invalid, expired or already used')
-        && query('SELECT status FROM users WHERE id=?', [Number(newUser.id)])[0].status === 'pending', 'expired signup link leaves registration pending');
-    query('UPDATE email_verification_tokens SET created_at=CURRENT_TIMESTAMP()-INTERVAL 2 MINUTE WHERE user_id=?', [Number(newUser.id)]);
+        && query('SELECT * FROM users WHERE username=?', [username]).length === 0, 'expired signup link creates no account');
+    ageRegistrationRequests();
     await registered.request('/account/verification', {});
     const oldEmailLink = latestToken('Verify your', email);
     const signupEmail = `signup${suffix}@econsave.test`;
-    query('UPDATE email_verification_tokens SET created_at=CURRENT_TIMESTAMP()-INTERVAL 2 MINUTE WHERE user_id=?', [Number(newUser.id)]);
+    ageRegistrationRequests();
     await registered.request('/account/verification', { action: 'email', email: signupEmail, current_password: password });
     check((await verifyLink(new Client(), oldEmailLink)).text.includes('invalid, expired or already used')
         && latestToken('Verify your', signupEmail), 'correcting signup email revokes the previous link and sends a new signup link');
-    while (Number(query('SELECT COUNT(*) AS total FROM email_verification_tokens WHERE user_id=?', [Number(newUser.id)])[0].total) < 5) {
-        query('UPDATE email_verification_tokens SET created_at=CURRENT_TIMESTAMP()-INTERVAL 2 MINUTE WHERE user_id=?', [Number(newUser.id)]);
+    while (registrationState().requests.filter(request => request.registration_id === registrationId).length < 5) {
+        ageRegistrationRequests();
         await registered.request('/account/verification', {});
     }
-    query('UPDATE email_verification_tokens SET created_at=CURRENT_TIMESTAMP()-INTERVAL 2 MINUTE WHERE user_id=?', [Number(newUser.id)]);
+    ageRegistrationRequests();
     const cappedMessages = captures().length;
     await registered.request('/account/verification', {});
     check(captures().length === cappedMessages, 'sixth hourly signup verification request sends no additional message');
     const replacement = latestToken('Verify your', signupEmail);
-    check((await verifyLink(guest, replacement)).text.includes('Email verified.')
-        && query('SELECT status FROM users WHERE id=?', [Number(newUser.id)])[0].status === 'active', 'signup confirmation activates the customer account');
+    query("CREATE TRIGGER qa_registration_audit_failure BEFORE INSERT ON account_security_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Signup audit fixture rejection'");
+    try {
+        check((await verifyLink(guest, replacement)).text.includes('invalid, expired or already used')
+            && query('SELECT * FROM users WHERE username=?', [username]).length === 0,
+            'failed verification transaction rolls back the user account');
+    } finally {
+        query('DROP TRIGGER qa_registration_audit_failure');
+    }
+    check((await verifyLink(guest, replacement)).text.includes('Email verified.'), 'valid confirmation creates the customer account');
+    const newUser = query('SELECT * FROM users WHERE username=?', [username])[0];
+    check(newUser.role === 'customer' && newUser.status === 'active' && newUser.email_verified_at && newUser.email === signupEmail,
+        'confirmed account is saved once as an active verified customer');
+    check(!registrationState().drafts[registrationId], 'successful verification removes temporary signup details');
     check((await verifyLink(new Client(), replacement)).text.includes('invalid, expired or already used'), 'replayed signup verification link is rejected');
     check((await resumed.request('/account/verification')).headers.get('location').endsWith('/auth/login'), 'another pending signup session recognizes completed registration');
+    const failedSignupDetails = {
+        username: `failed${suffix}`, email: `failed${suffix}@econsave.test`, full_name: 'Failed Signup',
+        phone: '0123456789', password, confirm_password: password,
+    };
+    const signupRequest = `
+session_save_path(getenv("ECONSAVE_TEST_SESSIONS"));
+session_start();
+$_SESSION = ["csrf" => "signup-fixture"];
+session_write_close();
+$_SERVER["REQUEST_METHOD"] = "POST";
+$_SERVER["REMOTE_ADDR"] = "127.0.0.2";
+$_GET["url"] = "auth/register";
+$_POST = json_decode(stream_get_contents(STDIN), true) + ["csrf" => "signup-fixture"];
+require getenv("ECONSAVE_PUBLIC_DIR") . "/index.php";`;
+    const failureMessages = captures().length;
+    for (const [label, overrides, expected] of [
+        ['disabled email', { ECONSAVE_MAIL_MODE: 'disabled' }, 'Email delivery is disabled'],
+        ['unconfigured Gmail', {
+            ECONSAVE_MAIL_MODE: 'gmail', ECONSAVE_GMAIL_USERNAME: '', ECONSAVE_GMAIL_APP_PASSWORD: '',
+            ECONSAVE_GMAIL_CONFIG: path.join(temporary, 'missing-gmail.json'),
+        }, 'Gmail delivery is not configured'],
+        ['failed email submission', { ECONSAVE_MAIL_OUTBOX: router }, 'Could not send the verification email'],
+        ['unavailable private storage', { ECONSAVE_REGISTRATION_STORAGE: router }, 'Could not prepare signup verification'],
+    ]) {
+        const response = phpRun(signupRequest, JSON.stringify(failedSignupDetails), { ...overrides, ECONSAVE_TEST_SESSIONS: temporary });
+        check(response.includes(expected) && response.includes('Your account has not been created')
+            && query('SELECT * FROM users WHERE username=? OR email=?', [failedSignupDetails.username, failedSignupDetails.email]).length === 0
+            && captures().length === failureMessages, `${label} leaves no database account and shows a signup error`);
+    }
+    phpRun(signupRequest, JSON.stringify(failedSignupDetails), { ECONSAVE_TEST_SESSIONS: temporary });
+    check(query('SELECT * FROM users WHERE username=?', [failedSignupDetails.username]).length === 0
+        && latestToken('Verify your', failedSignupDetails.email), 'failed delivery does not reserve the account or prevent signup retry');
+    const retriedToken = latestToken('Verify your', failedSignupDetails.email);
+    const blockedSignup = new Client();
+    await blockedSignup.login(failedSignupDetails.username, 'wrong');
+    await blockedSignup.login(failedSignupDetails.email, 'wrong');
+    check((await blockedSignup.login(failedSignupDetails.username.toUpperCase(), 'wrong')).text.includes('Try again in 5 minutes')
+        && (await new Client().login(failedSignupDetails.email)).text.includes('Try again in 5 minutes')
+        && query('SELECT * FROM users WHERE username=?', [failedSignupDetails.username]).length === 0,
+        'unconfirmed signup shares login blocking across identifiers without creating an account');
+    check((await verifyLink(new Client(), retriedToken)).text.includes('Email verified.')
+        && query('SELECT * FROM users WHERE username=?', [failedSignupDetails.username]).length === 1,
+        'retried signup is saved only after successful confirmation');
+    const expiredDetails = { ...failedSignupDetails, username: `expired${suffix}`, email: `expired${suffix}@econsave.test` };
+    phpRun(signupRequest, JSON.stringify(expiredDetails), { ECONSAVE_TEST_SESSIONS: temporary });
+    const expiredId = Object.keys(registrationState().drafts).find(id => registrationState().drafts[id].username === expiredDetails.username);
+    registrationState(state => { state.drafts[expiredId].expires_at = Math.floor(Date.now() / 1000) - 1; });
+    check((await verifyLink(new Client(), latestToken('Verify your', expiredDetails.email))).text.includes('invalid, expired or already used')
+        && !registrationState().drafts[expiredId]
+        && query('SELECT * FROM users WHERE username=?', [expiredDetails.username]).length === 0,
+        'expired temporary signup is removed without creating a database account');
+    const claimedDetails = { ...failedSignupDetails, username: `claimed${suffix}`, email: `claimed${suffix}@econsave.test` };
+    phpRun(signupRequest, JSON.stringify(claimedDetails), { ECONSAVE_TEST_SESSIONS: temporary });
+    const claimant = query("INSERT INTO users (username,full_name,email,phone,password_hash,role,status) SELECT ?, 'Existing claimant', NULL, phone, password_hash, 'customer', 'active' FROM users WHERE id=?",
+        [claimedDetails.username, customerId]);
+    check((await verifyLink(new Client(), latestToken('Verify your', claimedDetails.email))).text.includes('invalid, expired or already used')
+        && query('SELECT id,email FROM users WHERE username=?', [claimedDetails.username])[0].id === Number(claimant.id)
+        && query('SELECT * FROM users WHERE email=?', [claimedDetails.email]).length === 0,
+        'a username claimed before confirmation creates no duplicate or replacement account');
     const verifiedAt = query('SELECT email_verified_at FROM users WHERE id=?', [Number(newUser.id)])[0].email_verified_at;
     const messagesAfterSignup = captures().length;
     await registered.request('/order/checkout');

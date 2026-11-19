@@ -124,6 +124,9 @@ small { opacity: .8; }
     ::view-transition-group(nav-selection) { animation-duration: .24s; animation-timing-function: cubic-bezier(.16, 1, .3, 1); }
     ::view-transition-old(nav-selection), ::view-transition-new(nav-selection) { height: 100%; }
     ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+    .shopping-tab[aria-current] > .shopping-tab-selection { view-transition-name: shopping-tab-selection; }
+    ::view-transition-group(shopping-tab-selection) { animation-duration: .18s; animation-timing-function: cubic-bezier(.16, 1, .3, 1); }
+    ::view-transition-old(shopping-tab-selection), ::view-transition-new(shopping-tab-selection) { height: 100%; }
 }
 
 /* Buttons: hover darkens the colour (never turns white) */
@@ -224,7 +227,7 @@ small { opacity: .8; }
 .product-body .btn { display: block; width: 100%; margin-top: 0; padding: 10px 16px; }
 
 .favorite-form { margin: 0; flex: none; }
-.favorite-button, .favorites-link {
+.favorite-button {
     display: inline-flex; align-items: center; justify-content: center;
     min-width: 44px; min-height: 44px; flex: none; text-decoration: none;
 }
@@ -238,18 +241,30 @@ small { opacity: .8; }
 .favorite-button[aria-pressed="true"] .heart-icon { fill: currentColor; }
 .favorite-button:disabled { cursor: wait; opacity: .6; }
 .heart-icon { display: block; flex: none; }
-.product-favorite { margin-top: 8px; }
-.product-favorite .favorite-button {
-    width: 100%; padding: 8px 12px; border: 0; border-radius: 8px;
-    font: inherit; font-weight: 600; color: var(--primary); background: transparent;
-}
-.product-favorite .favorite-button:hover { background: var(--tint); }
+.product-favorite { position: absolute; top: 10px; right: 10px; }
 .detail-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
 .detail-heading h1 { min-width: 0; overflow-wrap: anywhere; }
 .cart-heading { display: flex; align-items: center; justify-content: space-between; gap: 18px; }
-.cart-favorites-link { border: 1px solid var(--line); border-radius: 50%; background: #fff; }
-.cart-favorites-link:hover { background: var(--tint); }
-.item-cell .favorite-button { margin-left: auto; }
+.shopping-tabs {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(420px, 100%);
+    margin: 20px 0 16px; border-bottom: 1px solid var(--line);
+}
+.shopping-tab {
+    position: relative; display: flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 48px; padding: 10px 12px 14px; border-radius: 8px 8px 0 0;
+    text-decoration: none; font-weight: 500; transition: background .18s ease-out;
+}
+.shopping-tab:hover { background: var(--tint-2); }
+.shopping-tab[aria-current] { color: var(--primary); font-weight: 600; }
+.shopping-tab-selection {
+    position: absolute; inset: auto 0 -1px; height: 2px; background: var(--primary);
+    opacity: 0; pointer-events: none;
+}
+.shopping-tab[aria-current] > .shopping-tab-selection { opacity: 1; }
+.shopping-tab-count {
+    min-width: 24px; padding: 0 7px; border-radius: 999px; background: var(--tint-2);
+    color: var(--ink); font-size: .8rem; text-align: center; font-variant-numeric: tabular-nums;
+}
 
 .detail { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: start; margin-bottom: 48px; }
 .detail-img { aspect-ratio: 1; display: grid; place-items: center; font-size: 8rem; background: var(--tint); border-radius: 24px; overflow: hidden; }
@@ -438,7 +453,7 @@ small { opacity: .8; }
     .nav { display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--header); flex-direction: column; align-items: flex-start; padding: 16px 4% 22px; gap: 14px; }
     .nav.open { display: flex; }
     .nav > .btn-small { margin-left: 0; }
-    .nav > a:not(.btn-small) { padding-left: 0; }
+    .nav > a:not(.btn-small) { display: flex; align-items: center; min-height: 44px; }
     .account-control .avatar { display: none; }
     .menu-panel { top: 100%; right: 4%; width: min(320px, 92vw); }
     .header-search { order: 3; flex-basis: 100%; max-width: none; margin: 0; }

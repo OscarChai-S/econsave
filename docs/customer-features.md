@@ -19,11 +19,13 @@ PHP requires mysqli, fileinfo and mbstring. Product photos do not require GD. Co
 
 PDFs reuse TCPDF already installed with XAMPP/phpMyAdmin, including its bundled DejaVu Sans fonts. The application discovers this relative to the loaded PHP configuration. On another server, install TCPDF with its dependencies and fonts and set `ECONSAVE_TCPDF_PATH` to its trusted absolute `tcpdf.php` path (or `tcpdf_path` in private local configuration). No remote PDF service is used. A missing library produces HTTP 503 with a useful return link, rather than a counterfeit PDF.
 
-## Explicit local email mode
+## Email delivery and local capture
 
 All recovery, verification, internal credential handoff and account notifications use `app/core/mail.php`. Nothing is sent externally by default.
 
-For the installed localhost coursework demonstration, create this private file at `econsave/storage/local-config.php`:
+For real inbox delivery through Gmail, follow [Gmail setup](gmail-email.md). The local helper securely prompts for a sending address and Google App Password, then saves private configuration that selects Gmail on the next web request. Missing credentials and failed submissions never create a new customer database account.
+
+Run commands from the repository root. For an optional localhost demonstration using private capture, create this file at `storage/local-config.php`, alongside `storage/.gitignore`:
 
 ```php
 <?php
@@ -34,19 +36,25 @@ return [
 ];
 ```
 
+This file is private and ignored by Git, so pulling or moving the application does not restore it. When changing the application directory, preserve this configuration in the active application's `storage` directory. Delivery defaults to disabled when no private file or environment setting selects a mode. A Gmail setup file takes precedence over this file; an explicit `ECONSAVE_MAIL_MODE=local` overrides both for a capture-only demonstration. Reload the signup verification page after restoring configuration, then request a new verification email; an earlier failed request did not send a link.
+
 This explicit mode captures messages as JSON outside the public document root. It permits only loopback requests and a loopback canonical application URL. The file is ignored by Git. An administrator can open **Dashboard → Test email capture** (`/admin/outbox`); customers and other roles cannot access it. Follow **Open captured token flow** in a separate browser/session when demonstrating customer ownership flows. Verification links require a confirmation POST so email previews do not consume them. Recovery links retain the existing password-reset flow.
 
 Placeholder `.test` addresses are appropriate. Clicking a captured link proves the application's token flow, not ownership of a real mailbox. Captured messages contain sensitive links: keep storage private and delete obsolete messages using trusted local filesystem access. The UI shows the latest 50; no public outbox endpoint exists. `ECONSAVE_MAIL_OUTBOX` can select another private directory for isolated testing.
 
-Environment variables override local settings: `ECONSAVE_ENV`, `ECONSAVE_MAIL_MODE`, `ECONSAVE_MAIL_FROM`. Delivery modes are `disabled`, `local` and `php`. `ECONSAVE_PUBLIC_URL` remains the canonical application URL. Existing `ECONSAVE_RESET_MAIL_ENABLED=1` selects PHP mail when no explicit mode is given.
+Environment variables override local settings: `ECONSAVE_ENV`, `ECONSAVE_MAIL_MODE`, `ECONSAVE_MAIL_FROM`. Delivery modes are `disabled`, `local`, `gmail` and `php`. `ECONSAVE_PUBLIC_URL` remains the canonical application URL. Existing `ECONSAVE_RESET_MAIL_ENABLED=1` selects PHP mail when no private or environment mode is given.
 
-For real delivery, explicitly select `php`, configure PHP's approved transport, an authorized sender and a canonical HTTPS URL. The configured administrator address can be the sender/support address; it never proves a customer's ownership or enables privileged email login. Transport acceptance is not proof of receipt. Failed submissions invalidate their tokens. No fallback switches failed real delivery into local capture. This task's tests send only to local capture/loopback SMTP.
+Gmail mode uses authenticated SMTP with mandatory TLS and the configured Gmail account as sender. Alternatively, explicitly select `php` and configure PHP's approved transport and an authorized sender. Both modes require a canonical HTTPS URL outside loopback. The configured administrator address can be the sender/support address; it never proves a customer's ownership or enables privileged email login. Transport acceptance is not proof of receipt. Failed submissions invalidate their tokens. No fallback switches failed real delivery into local capture. Automated tests send only to local capture/loopback SMTP.
 
 ## Customer email verification
 
-Email verification is required only during customer account creation. New registrations have customer status `pending` and open the signup verification page without creating an authenticated customer session. Confirming the signup link activates the account; later logins, checkout and review submission do not request email verification. Existing active accounts retain access, including those without an earlier verification timestamp. Privileged accounts continue username-only login without email verification or a required mailbox.
+Email verification is required only during customer account creation. New signup submissions do **not** insert a user or verification token into the database. Validated details, a password hash and a verification-token hash are staged in private `storage/pending-registrations/pending.json`; the submitted password and raw token are not stored there. PHP needs write access to this private directory. `ECONSAVE_REGISTRATION_STORAGE` can select a separate private directory, including for isolated tests. Pending signup details expire after one hour without a successful resend and are pruned on the next staging operation.
 
-The signup verification page supports resending the link and correcting the signup email using the current password. Logging in to an unfinished registration returns to this page. Open **My account → Manage email** after signup to change an email using the current password. Later changes preserve the completed signup verification and invalidate old verification and recovery links without sending another verification email. Tokens contain 32 random bytes, are stored only as SHA-256 hashes, expire after 30 minutes, and are single-use. Issuing a replacement consumes earlier verification links. Consumption locks the pending customer and token, rechecks role/status/email, activates the account and records an audit event.
+Confirming a valid signup link creates one active, verified customer in a database transaction and removes the temporary details. Invalid, expired, replayed or CSRF-rejected links create no account. Disabled delivery, failed submission and unavailable staging storage show a signup error without saving a user. Database or audit failures roll back account creation and leave the valid link available for retry. Concurrent username/email claims remain protected by the database's unique constraints. No schema migration is needed for this change.
+
+Unconfirmed signup does not create an authenticated customer session. A correct-password login can resume an unexpired staged signup; usernames and customer emails share its login-blocking counter. Later logins, checkout and review submission do not request email verification. Existing active accounts retain access, including those without an earlier verification timestamp. Existing pending database accounts created by older versions retain their legacy verification flow; this change does not delete existing records. Privileged accounts continue username-only login without email verification or a required mailbox.
+
+The signup verification page supports resending the link and correcting the signup email using the current password. Logging in to an unfinished registration returns to this page. Open **My account → Manage email** after signup to change an email using the current password. Later changes preserve the completed signup verification and invalidate old verification and recovery links without sending another verification email. Tokens contain 32 random bytes, are stored only as SHA-256 hashes, expire after 30 minutes, and are single-use. Issuing a replacement revokes the earlier signup link. A private storage lock serializes staging and confirmation, while the database transaction creates the verified customer and records the audit event together.
 
 Signup resends have a 60-second cooldown and at most five requests per customer/requester per hour. Public link results and submission notices do not reveal account existence. Missing transport settings are shown on the signup verification page. Active accounts cannot issue or consume signup verification links.
 
@@ -56,7 +64,7 @@ Customer cart rows are unique by customer/product. Guest quantities merge by add
 
 Checkout locks products in ID order and rechecks current price, live status, stock and total before taking stock and saving item snapshots. A concurrent change returns a review-cart error instead of charging a stale price.
 
-Favorites are unique per customer/product. Existing product buttons, `/favorites`, AJAX updates and add-to-cart controls remain. Archived products stay recognizable in Favorites with an unavailable state. Customer ownership and privileged-role restrictions remain enforced by the original server handlers.
+Favorites are unique per customer/product. Heart controls appear only inside product cards. Cart and Favorites share navigation tabs below their page titles, **Your cart** and **Your favorites**, including counts that update after cart or favorite changes. Customers and guests can open Favorites directly from an empty or populated cart. The main header keeps Cart selected for both views, and the account's My Favorites link remains available. AJAX updates and add-to-cart controls remain available on `/favorites`. Archived products stay recognizable in Favorites with an unavailable state. Customer ownership and privileged-role restrictions remain enforced by the original server handlers.
 
 ## Product photos
 
@@ -100,7 +108,11 @@ node scripts/verify-vendor-applications.mjs
 
 The focused harness checks migration/fresh-schema parity, token hash/expiry/replay/email changes/cooldown, unavailable transport, role authorization, persistent customer data, transactional photos, PDF content/access, delivered-purchase reviews/moderation, and shared-identifier lockout. It removes its own databases, session files, captured messages and uploads. Synthetic PDF evidence is retained under private `storage/verification`. Add `--browser` for a temporary manual browser checkpoint.
 
-## Signup-only verification checked on November 10, 2026
+## Deferred account creation checked on November 10, 2026
+
+The updated customer-feature harness passed **103 checks**, the basic/account harness passed **255 checks**, and the Gmail transport harness passed **15 checks** using disposable databases and private local capture or loopback SMTP. Coverage proves no user or database verification-token row exists before confirmation; disabled, unconfigured Gmail or failed mail, inaccessible staging storage, invalid/expired links, failed CSRF, database/audit rollback and conflicting username claims create no account. Successful confirmation creates one active verified customer and removes the temporary details. Retry, expiry cleanup, login blocking, existing account flows and password recovery also pass. Gmail coverage includes private setup, mandatory TLS, certificate verification and rejected credentials/messages. Real mailbox receipt still requires private credentials and a controlled inbox check; no external email was sent by these tests.
+
+## Earlier signup-only verification checked on November 10, 2026
 
 The updated customer-feature harness passed **87 checks**, and the basic/account harness passed **211 checks**. Coverage includes pending signup, resuming signup in another session, single-use activation, expired links and resend limits, correcting signup email, preserving the checkout destination and guest cart, later logins and email changes without verification, existing active customers without a verification timestamp, delivered-purchase reviews, recovery and role authorization. Both harnesses derive their temporary server mount from the current PHP `BASE_URL` configuration. These runs used disposable databases and private local capture or loopback SMTP; no external email was sent.
 

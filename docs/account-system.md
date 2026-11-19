@@ -13,6 +13,8 @@ Usernames are distinct from profile full names. They are trimmed/lowercased, hav
 
 Full name and mobile remain profile/contact fields. Privileged accounts have optional `contact_email` metadata; a real mailbox is not required. Passwords retain PHP hashing and the existing 8–72-byte upper-case/lower-case/number policy.
 
+Public customer signup saves no user account to the database until a valid email link is confirmed. Unconfirmed details and hashes are held in expiring private filesystem storage. Failed delivery or verification creates no account; successful confirmation saves one active, verified customer. Existing pending accounts from earlier versions can still finish their original verification flow.
+
 ## Upgrade an existing installation
 
 Start the existing XAMPP services, confirm migrations through `009`, and avoid concurrent account editing. From the repository root:
@@ -71,7 +73,9 @@ Customer/vendor identities cannot be changed through the staff/admin role dialog
 | Variable | Meaning |
 | --- | --- |
 | `ECONSAVE_RESET_MAIL_ENABLED` | Set `1` after configuring PHP mail |
-| `ECONSAVE_MAIL_MODE` | Explicit `disabled`, `local` or `php`; overrides the private local configuration |
+| `ECONSAVE_MAIL_MODE` | Explicit `disabled`, `local`, `gmail` or `php`; overrides private configuration |
+| `ECONSAVE_GMAIL_USERNAME` | Gmail sending account; overrides the private Gmail file |
+| `ECONSAVE_GMAIL_APP_PASSWORD` | Google App Password; configure privately through [Gmail setup](gmail-email.md) |
 | `ECONSAVE_MAIL_FROM` | Authorized system sender; can be the administrator email if the transport permits it |
 | `ECONSAVE_PUBLIC_URL` | Canonical HTTPS application URL; HTTP is permitted only on loopback |
 | `ECONSAVE_ADMIN_NOTIFICATION_EMAIL` | Optional destination for application/support/access-request notifications |
@@ -99,7 +103,7 @@ The CLI asks for the displayed username as confirmation, commits an audited temp
 
 ## Coursework demonstration and verification
 
-Use administrator handoff for placeholder privileged contacts. The shared mail component supports private local development capture, with administrator-only outbox access on loopback. The existing regression harness still uses loopback SMTP. `.test` addresses are not externally deliverable; either capture demonstrates the application flow without proving external ownership. See [customer-features.md](customer-features.md) for explicit configuration. No third-party mail service is installed.
+Use administrator handoff for placeholder privileged contacts. The shared mail component supports Gmail with private credentials and optional local development capture, with administrator-only outbox access on loopback. Regression harnesses use loopback SMTP. `.test` addresses are not externally deliverable; capture demonstrates the application flow without proving external ownership. See [customer-features.md](customer-features.md) for capture and [gmail-email.md](gmail-email.md) for real inbox setup. No real sending credentials are included.
 
 ```powershell
 node econsave/scripts/verify-basic-modules.mjs

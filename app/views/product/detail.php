@@ -26,9 +26,6 @@
             <div>
                 <div class="detail-heading">
                     <h1><?= e($product['name']) ?></h1>
-                    <?php if (can_buy($_SESSION['user']['role'] ?? 'customer')): ?>
-                        <?php $favoriteProduct = $product; require APP_PATH . '/views/partials/favorite_form.php'; ?>
-                    <?php endif; ?>
                 </div>
                 <p class="price"><?= money($product['price']) ?> <small><?= e($product['unit']) ?></small></p>
                 <p class="seller">Sold by <strong><?= e($product['vendor_store'] ?: 'Econsave') ?></strong></p>

@@ -1,10 +1,8 @@
 <section class="page-head">
-    <div class="wrap cart-heading">
-        <div>
-            <h1>Your cart</h1>
-            <p class="lead" data-cart-description><?= $cart['items'] ? count($cart['items']) . ' item' . (count($cart['items']) === 1 ? '' : 's') . ' in your cart.' : 'Nothing here yet.' ?></p>
-        </div>
-        <a class="favorites-link cart-favorites-link" href="<?= BASE_URL ?>/favorites" aria-label="Favorites" title="Favorites"><?= heart_icon() ?></a>
+    <div class="wrap">
+        <h1>Your cart</h1>
+        <?php require APP_PATH . '/views/partials/shopping_tabs.php'; ?>
+        <p class="lead" data-cart-description><?= $cart['items'] ? count($cart['items']) . ' item' . (count($cart['items']) === 1 ? '' : 's') . ' in your cart.' : 'Nothing here yet.' ?></p>
     </div>
 </section>
 
@@ -29,7 +27,6 @@
                                     <div class="item-cell"><span class="thumb" aria-hidden="true"><?= product_visual($it) ?></span>
                                         <span><a href="<?= BASE_URL ?>/product/detail/<?= (int)$it['id'] ?>"><?= e($it['name']) ?></a>
                                         <?php if ($it['short']): ?><br><small class="few">Only <?= (int)$it['stock'] ?> in stock</small><?php endif; ?></span>
-                                        <?php $favoriteProduct = $it; $favoriteFormId = 'favorite-cart-' . (int)$it['id']; require APP_PATH . '/views/partials/favorite_button.php'; unset($favoriteFormId); ?>
                                     </div>
                                 </td>
                                 <td data-unit-price><?= money($it['price']) ?></td>
@@ -61,15 +58,6 @@
                 <button class="btn" type="submit" form="cart-form" name="intent" value="checkout">Go to checkout</button>
             </aside>
         </div>
-        <?php foreach ($cart['items'] as $it): ?>
-            <form id="favorite-cart-<?= (int)$it['id'] ?>" method="post" action="<?= BASE_URL ?>/favorites/update"
-                  data-favorite-form data-favorite-id="<?= (int)$it['id'] ?>">
-                <input type="hidden" name="csrf" value="<?= $csrf ?>">
-                <input type="hidden" name="back" value="/cart">
-                <input type="hidden" name="id" value="<?= (int)$it['id'] ?>">
-                <input type="hidden" name="favorite" value="<?= favorites_has($it['id']) ? '0' : '1' ?>">
-            </form>
-        <?php endforeach; ?>
     <?php endif; ?>
     </div>
 </section>

@@ -29,7 +29,10 @@ $accepted = recovery_send_mail($argv[1], 'Econsave reset-mail configuration prob
     "This is a mail configuration test, not a password reset.\nApplication URL: " . PASSWORD_RESET_ORIGIN
     . "\n\nCheck the receiving mailbox or local SMTP capture. No reset token was created.");
 if (!$accepted) {
-    fwrite(STDERR, 'PHP mail rejected the probe. Check php.ini SMTP/sendmail settings and the transport logs.' . PHP_EOL);
+    fwrite(STDERR, 'The configured mail transport rejected the probe. Check the sender configuration and transport logs.' . PHP_EOL);
     exit(1);
 }
-echo (MAIL_MODE === 'local' ? 'Local capture saved the probe. Inspect the protected development outbox; no external email was sent.' : 'PHP mail accepted the probe. Confirm receipt in the controlled mailbox or local capture; acceptance alone does not prove delivery.') . PHP_EOL;
+echo (MAIL_MODE === 'local'
+    ? 'Local capture saved the probe. Inspect the protected development outbox; no external email was sent.'
+    : (MAIL_MODE === 'gmail' ? 'Gmail SMTP accepted the probe. Confirm receipt in the controlled mailbox; acceptance alone does not prove delivery.'
+        : 'PHP mail accepted the probe. Confirm receipt in the controlled mailbox or local capture; acceptance alone does not prove delivery.')) . PHP_EOL;

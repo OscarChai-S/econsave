@@ -197,17 +197,17 @@ document.addEventListener('submit', async event => {
 
     function syncFavorites(ids) {
         const favorites = new Set(ids.map(String));
+        document.querySelectorAll('[data-favorites-tab-count]').forEach(badge => {
+            badge.textContent = favorites.size > 99 ? '99+' : favorites.size;
+            badge.hidden = favorites.size === 0;
+            badge.setAttribute('aria-label', favorites.size + (favorites.size === 1 ? ' favorite' : ' favorites'));
+        });
         document.querySelectorAll('[data-favorite-form]').forEach(form => {
             form.elements.favorite.value = favorites.has(form.dataset.favoriteId) ? '0' : '1';
         });
         document.querySelectorAll('[data-favorite-button]').forEach(button => {
             const favorite = favorites.has(button.dataset.favoriteId);
-            let label = (favorite ? 'Remove ' : 'Add ') + button.dataset.favoriteName + (favorite ? ' from favorites' : ' to favorites');
-            const textLabel = button.querySelector('[data-favorite-label]');
-            if (textLabel) {
-                textLabel.textContent = favorite ? 'Saved' : 'Save';
-                label = textLabel.textContent + '. ' + label;
-            }
+            const label = (favorite ? 'Remove ' : 'Add ') + button.dataset.favoriteName + (favorite ? ' from favorites' : ' to favorites');
             button.setAttribute('aria-pressed', String(favorite));
             button.setAttribute('aria-label', label);
             button.title = label;

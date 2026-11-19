@@ -206,6 +206,7 @@ try {
     Object.assign(environment, {
         ECONSAVE_RESET_MAIL_ENABLED: '1', ECONSAVE_MAIL_MODE: 'php', ECONSAVE_MAIL_FROM: 'verify-sender@example.test', ECONSAVE_PUBLIC_URL: base,
         ECONSAVE_PUBLIC_DIR: path.join(root, 'public'), TMP: temporary, TEMP: temporary,
+        ECONSAVE_REGISTRATION_STORAGE: path.join(temporary, 'registrations'),
         ECONSAVE_OWNER_ADMIN_ID: '2', ECONSAVE_OWNER_RECOVERY_EMAIL: 'verify-owner@example.test',
     });
     const router = path.join(temporary, 'router.php');
@@ -267,13 +268,14 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
         password: 'VerifyBasic7!', confirm_password: 'VerifyBasic7!',
     });
     check(registration.status === 302, 'member registration succeeds');
-    const registered = query('SELECT * FROM users WHERE email = ?', [email])[0];
-    const memberId = Number(registered.id);
+    check(query('SELECT * FROM users WHERE email = ?', [email]).length === 0, 'member is not saved before email confirmation');
     const signupToken = messages.at(-1)?.match(/account\/verify\?token=([a-f0-9]{64})/)?.[1];
     assert.ok(signupToken, 'registration sends a signup verification link');
     await member.request(`/account/verify?token=${signupToken}`);
     await member.request('/account/verify');
     check((await member.request('/account/verify', {})).text.includes('Email verified.'), 'member completes signup verification before login');
+    const registered = query('SELECT * FROM users WHERE email = ?', [email])[0];
+    const memberId = Number(registered.id);
     check(registered.role === 'customer' && registered.password_hash !== 'VerifyBasic7!'
         && /^\$2[aby]\$/.test(registered.password_hash), 'member passwords are hashed and role is Customer');
     check((await member.login(email)).status === 302, 'member can log in');

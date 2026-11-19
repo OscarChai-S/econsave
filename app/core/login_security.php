@@ -2,8 +2,9 @@
 
 function login_password_check($identifier, $password) {
     $user = user_find_for_login($identifier);
+    $registration = $user === null ? registration_find_for_login($identifier) : null;
     if ($user === false || !db_begin()) return [null, db_error_message()];
-    $identity = hash('sha256', $user ? 'user:' . $user['id'] : 'identifier:' . strtolower(trim($identifier)));
+    $identity = hash('sha256', $user ? 'user:' . $user['id'] : ($registration ? 'registration:' . $registration['registration_id'] : 'identifier:' . strtolower(trim($identifier))));
     $requester = hash('sha256', 'login-ip:' . ($_SERVER['REMOTE_ADDR'] ?? ''));
     $limits = [$identity => 3, $requester => 30];
     ksort($limits);
@@ -21,7 +22,7 @@ function login_password_check($identifier, $password) {
         }
     }
     $dummy = '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi';
-    $valid = password_verify($password, $user['password_hash'] ?? $dummy) && $user;
+    $valid = password_verify($password, $user['password_hash'] ?? $registration['password_hash'] ?? $dummy) && ($user || $registration);
     $blocked = false;
     foreach ($limits as $key => $limit) {
         $attempt = $attempts[$key];
@@ -39,7 +40,7 @@ function login_password_check($identifier, $password) {
         return [null, db_error_message()];
     }
     if (!db_commit()) { db_rollback(); return [null, db_error_message()]; }
-    return $valid ? [$user, null] : [null, $blocked
+    return $valid ? [$user ?? $registration, null] : [null, $blocked
         ? 'Login is temporarily unavailable after repeated attempts. Try again in 5 minutes.'
         : 'Incorrect username/email or password.'];
 }

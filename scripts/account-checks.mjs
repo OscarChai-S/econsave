@@ -71,15 +71,16 @@ export async function verifyAccountFlows(context) {
         confirm_password: basePassword, role: 'admin', account_type: 'vendor', status: 'active',
         store_name: 'Injected Store', business_reg_no: '999999999999',
     });
-    const publicUser = query('SELECT * FROM users WHERE username = ?', [publicUsername])[0];
-    check(injected.status === 302 && publicUser.role === 'customer' && publicUser.store_name === null,
-        'public role injection cannot create privileged accounts');
-    check(publicUser.username === publicUsername, 'registration trims and lowercases usernames');
+    check(injected.status === 302 && query('SELECT * FROM users WHERE username = ?', [publicUsername]).length === 0,
+        'public role injection creates no account before verification');
     const signupToken = messages.at(-1)?.match(/account\/verify\?token=([a-f0-9]{64})/)?.[1];
     assert.ok(signupToken);
     await applicant.request(`/account/verify?token=${signupToken}`);
     await applicant.request('/account/verify');
     check((await applicant.request('/account/verify', {})).text.includes('Email verified.'), 'public applicant completes account creation before normal login');
+    const publicUser = query('SELECT * FROM users WHERE username = ?', [publicUsername])[0];
+    check(publicUser.role === 'customer' && publicUser.store_name === null, 'public role injection cannot create privileged accounts');
+    check(publicUser.username === publicUsername, 'registration trims and lowercases usernames');
     check((await applicant.login(publicUsername.toUpperCase())).status === 302, 'customers can log in by case-insensitive username');
     const duplicate = new Client();
     await duplicate.request('/auth/register');

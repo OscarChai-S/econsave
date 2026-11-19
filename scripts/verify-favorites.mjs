@@ -118,16 +118,25 @@ async function verifyHeartRequests() {
         dataset: { favoriteId: form.dataset.favoriteId, favoriteName: 'Product ' + form.dataset.favoriteId },
         attributes: { 'aria-pressed': 'false' },
         disabled: false,
-        label: form.dataset.favoriteId === '1' ? { textContent: 'Save' } : null,
-        querySelector() { return this.label; },
         setAttribute(name, value) { this.attributes[name] = value; },
     }));
     const requests = [];
     const feedback = [];
+    const favoriteBadge = {
+        textContent: '',
+        hidden: true,
+        attributes: {},
+        setAttribute(name, value) { this.attributes[name] = value; },
+    };
     let submit;
     runInNewContext(source.slice(start, end), {
         document: {
-            querySelectorAll(selector) { return selector === '[data-favorite-form]' ? forms : buttons; },
+            querySelectorAll(selector) {
+                if (selector === '[data-favorite-form]') return forms;
+                if (selector === '[data-favorite-button]') return buttons;
+                if (selector === '[data-favorites-tab-count]') return [favoriteBadge];
+                return [];
+            },
             querySelector() { return null; },
             addEventListener(event, handler) { if (event === 'submit') submit = handler; },
         },
@@ -162,18 +171,19 @@ async function verifyHeartRequests() {
     respond(requests[1], [2, 1]);
     await second;
     check(buttons.every(button => button.attributes['aria-pressed'] === 'true' && !button.disabled)
-        && forms.every(form => form.elements.favorite.value === '0') && buttons[0].label.textContent === 'Saved'
-        && buttons[0].attributes['aria-label'].startsWith('Saved. ')
+        && forms.every(form => form.elements.favorite.value === '0')
+        && favoriteBadge.textContent === 2 && !favoriteBadge.hidden
+        && buttons[0].attributes['aria-label'].startsWith('Remove ')
         && buttons[1].attributes['aria-label'].startsWith('Remove '),
-    'queued responses preserve favorite states, the Saved label and remove actions');
+    'queued responses preserve filled hearts and remove actions');
     const removal = submit(event(forms[0]));
     await Promise.resolve();
     check(requests[2].options.body.favorite === '0', 'a newly filled heart submits a remove action');
     respond(requests[2], [2]);
     await removal;
     check(buttons[0].attributes['aria-pressed'] === 'false' && buttons[1].attributes['aria-pressed'] === 'true'
-        && buttons[0].label.textContent === 'Save' && buttons[0].attributes['aria-label'].startsWith('Save. '),
-        'removing one favorite restores its Save label and preserves the other heart state');
+        && buttons[0].attributes['aria-label'].startsWith('Add '),
+        'removing one favorite restores its add action and preserves the other heart state');
     const failed = submit(event(forms[0]));
     const queued = submit(event(forms[1]));
     await Promise.resolve();
@@ -184,8 +194,9 @@ async function verifyHeartRequests() {
         'a failed request releases the queue and restores the pending control');
     respond(requests[4], []);
     await queued;
-    check(buttons.every(button => !button.disabled && button.attributes['aria-pressed'] === 'false'),
-        'subsequent heart requests recover after a network error');
+    check(buttons.every(button => !button.disabled && button.attributes['aria-pressed'] === 'false')
+        && favoriteBadge.textContent === 0 && favoriteBadge.hidden && favoriteBadge.attributes['aria-label'] === '0 favorites',
+        'subsequent heart requests recover after a network error and clear the favorites count');
 }
 
 try {
@@ -228,10 +239,12 @@ try {
     });
     const port = reservation.address().port;
     await new Promise(resolve => reservation.close(resolve));
-    base = `http://127.0.0.1:${port}/web-based/econsave`;
+    const applicationPath = phpRun('require getenv("ECONSAVE_APP_CONFIG"); echo parse_url(BASE_URL, PHP_URL_PATH);');
+    assert.match(applicationPath, /^\/[a-z0-9/_-]+$/i);
+    base = `http://127.0.0.1:${port}${applicationPath}`;
     const router = path.join(temporary, 'router.php');
     writeFileSync(router, `<?php
-$_GET['url'] = trim(substr(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), strlen('/web-based/econsave')), '/');
+$_GET['url'] = trim(substr(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), strlen('${applicationPath}')), '/');
 require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
 `);
     server = spawn(php, ['-d', `session.save_path=${temporary}`, '-S', `127.0.0.1:${port}`, router], {
@@ -251,7 +264,15 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     assert.ok(ready, serverOutput);
     check((await first.request('/favorites')).text.includes('No favorites yet'),
         'guests can open the empty Favorites page');
-    await first.request('/product/detail/' + productId);
+    const emptyCartPage = (await first.request('/cart')).text;
+    check(emptyCartPage.includes('aria-label="Cart and favorites"')
+        && /data-shopping-tab="cart"\s+aria-current="page"/.test(emptyCartPage)
+        && emptyCartPage.includes('href="' + base + '/favorites"')
+        && emptyCartPage.includes('<h1>Your cart</h1>') && !emptyCartPage.includes('Your shopping'),
+        'empty guest carts expose Favorites through the active Cart and Favorites navigation');
+    const productPage = await first.request('/product/detail/' + productId);
+    check(!productPage.text.split('related-title')[0].includes('data-favorite-button'),
+        'product detail and header do not show favorite controls outside product cards');
     check((await first.favorite(productId)).favorites.includes(productId),
         'a guest can favorite a product without a quantity');
     check((await first.favorite(productId)).favorites.filter(id => id === productId).length === 1,
@@ -260,10 +281,15 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
         && Number(query('SELECT stock FROM products WHERE id = ?', [productId])[0].stock) === 9,
     'favoriting a product leaves the cart and stock unchanged');
     const guestPage = (await first.request('/favorites')).text;
-    check(guestPage.includes('aria-label="Saved. Remove Favorite fixture from favorites"')
+    check(guestPage.includes('aria-label="Remove Favorite fixture from favorites"')
         && guestPage.includes('aria-pressed="true"') && guestPage.includes('data-cart-add')
-        && guestPage.includes('<span data-favorite-label>Saved</span>'),
-    'favorites render an accessible Saved label and an Add to cart action');
+        && guestPage.includes('class="heart-icon"') && !guestPage.includes('data-favorite-label')
+        && !guestPage.includes('class="favorites-link"'),
+    'favorites render accessible product-card hearts without Save labels or a header shortcut');
+    check(/data-shopping-tab="favorites"\s+aria-current="page"/.test(guestPage)
+        && guestPage.includes('data-favorites-tab-count aria-label="1 favorite"')
+        && guestPage.includes('data-favorites-heading>Your favorites</h1>'),
+        'Favorites displays its own page title, selected tab and saved item count');
     check((await new Client().request('/favorites')).text.includes('No favorites yet'),
         'guest sessions have separate favorites');
     const denied = await first.request('/favorites/update', { csrf: 'invalid', id: String(productId), favorite: '0' }, true);
@@ -315,9 +341,11 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     check(favoritesInDatabase().length === 2 && favoriteCart.count === 1 && favoriteCart.items[0].qty === 2,
         'adding a favorite to the cart keeps it in Favorites');
     const cartPage = (await first.request('/cart')).text;
-    check(cartPage.includes('form="favorite-cart-' + productId + '"')
-        && cartPage.includes('aria-label="Remove Favorite fixture from favorites"'),
-    'cart hearts use separate forms without interfering with cart quantities');
+    check(!cartPage.includes('data-favorite-button') && !cartPage.includes('data-favorite-form')
+        && cartPage.includes('data-cart-form') && cartPage.includes('data-shopping-tab="favorites"')
+        && cartPage.includes('data-favorites-tab-count aria-label="2 favorites"')
+        && cartPage.includes('data-cart-count aria-label="1 item"'),
+    'cart keeps quantity controls and exposes Favorites with separate accurate tab counts');
     await first.favorite(productId, '0');
     const unfavoriteCart = await first.cart();
     check(unfavoriteCart.count === 1 && unfavoriteCart.items[0].qty === 2 && favoritesInDatabase().length === 1,

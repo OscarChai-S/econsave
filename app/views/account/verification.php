@@ -2,6 +2,7 @@
     <h1><?= $registration ? 'Finish creating your account' : 'Customer email' ?></h1>
     <p><strong><?= e($me['email']) ?></strong></p>
     <p><?= $registration ? 'Check your email and confirm the link to complete account creation. You only need to do this once, during signup.' : 'Email verification is only required during account creation. Updating your email does not require another verification.' ?></p>
+    <?php if ($staged): ?><p>Your account has not been created yet. Confirm a valid verification link to finish signing up.</p><?php endif; ?>
     <?php if ($error): ?><p class="alert alert-error" role="alert"><?= e($error) ?></p><?php endif; ?>
     <?php if ($mailProblem): ?><p class="alert alert-error"><?= e($mailProblem) ?> Contact support for help configuring delivery.</p><?php endif; ?>
     <?php if ($registration && MAIL_MODE === 'local'): ?><p class="hint">Development capture is enabled. Ask the local administrator to open Test email capture. Following a captured link demonstrates the token flow; it does not prove ownership of a real mailbox.</p><?php endif; ?>

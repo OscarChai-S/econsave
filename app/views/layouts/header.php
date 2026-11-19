@@ -4,7 +4,7 @@ $role = $currentUser['role'] ?? 'customer';
 $isShop = $view === 'shop/index';
 $navPage = explode('/', $view)[0];
 if (in_array($navPage, ['product', 'category'], true)) $navPage = 'shop';
-if ($view === 'order/checkout') $navPage = 'cart';
+if ($view === 'order/checkout' || $navPage === 'favorites') $navPage = 'cart';
 $cartCount = cart_count();
 $shoppingAllowed = can_buy($role);
 $homePath = role_home($role);
@@ -52,7 +52,6 @@ $homeLabel = $role === 'customer' ? 'Home' : panel_name($role);
             <a href="<?= BASE_URL . e($homePath) ?>" <?= $role === 'customer' ? 'data-home-section="home"' : '' ?> <?= $view === 'home/index' && $role === 'customer' || $view === $role . '/dashboard' ? 'aria-current="page"' : '' ?>><span class="nav-selection" aria-hidden="true"></span><?= e($homeLabel) ?></a>
             <?php if ($shoppingAllowed): ?>
             <a href="<?= BASE_URL ?>/shop" <?= $navPage === 'shop' ? 'aria-current="page"' : '' ?>><span class="nav-selection" aria-hidden="true"></span>Shop</a>
-            <a class="favorites-link" href="<?= BASE_URL ?>/favorites" aria-label="Favorites" title="Favorites" <?= $navPage === 'favorites' ? 'aria-current="page"' : '' ?>><span class="nav-selection" aria-hidden="true"></span><?= heart_icon() ?></a>
             <a class="cart-link" href="<?= BASE_URL ?>/cart" <?= $navPage === 'cart' ? 'aria-current="page"' : '' ?>><span class="nav-selection" aria-hidden="true"></span>Cart<span class="badge" data-cart-count aria-label="<?= $cartCount ?> <?= $cartCount === 1 ? 'item' : 'items' ?>" <?= $cartCount === 0 ? 'hidden' : '' ?>><?= $cartCount > 99 ? '99+' : $cartCount ?></span></a>
             <?php endif; ?>
             <?php if ($currentUser && can_sell($role)): ?>
@@ -85,7 +84,7 @@ $homeLabel = $role === 'customer' ? 'Home' : panel_name($role);
                             <?php endforeach; ?>
                             <a href="<?= BASE_URL ?>/auth/forgot" <?= $view === 'auth/forgot' ? 'aria-current="page"' : '' ?>>Password recovery</a>
                         <?php else: ?>
-                            <a href="<?= BASE_URL ?>/settings" <?= $navPage === 'settings' ? 'aria-current="page"' : '' ?>>Colour vision</a>
+                            <a href="<?= BASE_URL ?>/settings" <?= $navPage === 'settings' ? 'aria-current="page"' : '' ?>>Theme</a>
                             <a href="<?= BASE_URL ?>/vendor/apply" <?= $view === 'vendor/apply' ? 'aria-current="page"' : '' ?>>Become a vendor</a>
                         <?php endif; ?>
                     </div>
