@@ -60,6 +60,13 @@ function check(condition, label) {
     console.log(`PASS ${label}`);
 }
 
+function hasVendorApplicationLink(html, pageRoute) {
+    const pageUrl = base + pageRoute;
+    const links = html.matchAll(/<a\b[^>]*\shref=(["'])(.*?)\1/gi);
+    return [...links].some(([, , href]) => URL.canParse(href, pageUrl)
+        && new URL(href, pageUrl).href === `${base}/vendor/apply`);
+}
+
 function normalizedSchema(definition) {
     const lines = definition.replace(/ AUTO_INCREMENT=\d+/g, '')
         .replaceAll('vendor_applications_fresh', 'vendor_applications').split('\n');
@@ -136,10 +143,20 @@ try {
     await new Promise(resolve => reservation.listen(0, '127.0.0.1', resolve));
     const port = reservation.address().port;
     await new Promise(resolve => reservation.close(resolve));
-    base = `http://127.0.0.1:${port}/web-based/econsave`;
+    const pathProbe = spawnSync(php, ['-r', 'require getenv("ECONSAVE_APP_CONFIG"); echo parse_url(BASE_URL, PHP_URL_PATH);'], {
+        env: environment, encoding: 'utf8', windowsHide: true,
+    });
+    if (pathProbe.error) throw pathProbe.error;
+    assert.equal(pathProbe.status, 0, pathProbe.stderr);
+    const applicationPath = pathProbe.stdout;
+    assert.match(applicationPath, /^\/[a-z0-9/_-]+$/i);
+    base = `http://127.0.0.1:${port}${applicationPath}`;
+    environment.ECONSAVE_PUBLIC_URL = base;
     const router = path.join(temporary, 'router.php');
     writeFileSync(router, `<?php
-$_GET['url'] = trim(substr(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), strlen('/web-based/econsave')), '/');
+$requestPath = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+if ($requestPath !== '${applicationPath}' && !str_starts_with($requestPath, '${applicationPath}/')) { http_response_code(404); exit; }
+$_GET['url'] = trim(substr($requestPath, strlen('${applicationPath}')), '/');
 require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
 `);
     server = spawn(php, ['-d', `session.save_path=${temporary}`, '-S', `127.0.0.1:${port}`, router], {
@@ -157,13 +174,22 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
         } catch {}
         await delay(100);
     }
-    check(form?.status === 200 && form.text.includes('No login or customer account is needed.'),
+    const applicationForm = form?.text.match(/<form\b[^>]*\smethod="post"[^>]*\saction="([^"]+)"[^>]*>([\s\S]*?)<\/form>/);
+    check(form?.status === 200 && applicationForm?.[1] === `${base}/vendor/apply` && guest.csrf,
         'guest opens the dedicated application page without a login redirect');
-    check(!/name="(?:password|username|confirm_password)"/.test(form.text),
+    check(['store_name', 'business_reg_no', 'contact_name', 'contact_phone'].every(field => applicationForm[2].includes(`name="${field}"`))
+        && !/name="(?:password|username|confirm_password)"/.test(applicationForm[2]),
         'vendor application asks for business contacts without account credentials');
-    check((await guest.request('/auth/login')).text.includes('/vendor/apply')
-        && (await guest.request('/auth/register')).text.includes('without creating a customer account'),
-    'login and customer registration link to the public vendor page');
+    const login = await guest.request('/auth/login');
+    const loginForm = login.text.match(/<form\b[^>]*\sdata-mode="login"[^>]*>([\s\S]*?)<\/form>/)?.[1] ?? '';
+    check(login.status === 200 && login.text.includes('data-active="login"')
+        && hasVendorApplicationLink(loginForm, '/auth/login'),
+        'the login form links guests to the public vendor application');
+    const signup = await guest.request('/auth/register');
+    const guestMenu = signup.text.match(/<div\b[^>]*\sid="user-menu-panel"[^>]*>[\s\S]*?<div class="menu-links">([\s\S]*?)<\/div>/)?.[1] ?? '';
+    check(signup.status === 200 && signup.text.includes('data-active="register"')
+        && hasVendorApplicationLink(guestMenu, '/auth/register'),
+        'the guest settings menu links to the public vendor application from customer signup');
     const applicationData = {
         store_name: 'Guest Application Store', business_reg_no: '203001000002',
         contact_name: 'Guest Owner', contact_phone: '+60 11-2345 6789',
