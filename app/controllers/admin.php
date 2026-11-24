@@ -44,10 +44,18 @@ function admin_product_archive() {
 
 function admin_orders() {
     require_role(['admin']);
-    $q = (isset($_GET['q']) && is_string($_GET['q'])) ? trim($_GET['q']) : '';
-    $orders = orders_all(100, $q);
+    $q = get_str('q');
+    $requestedPage = get_str('page');
+    $page = ctype_digit($requestedPage) ? max(1, (int)$requestedPage) : 1;
+    $perPage = 100;
+    $total = orders_all_count($q);
+    if ($total === false) db_fail();
+
+    $pages = max(1, (int)ceil($total / $perPage));
+    $page = min($page, $pages);
+    $orders = orders_all($perPage, $q, ($page - 1) * $perPage);
     if ($orders === false) db_fail();
-    render('admin/orders', ['title' => 'Manage orders', 'orders' => $orders, 'q' => $q]);
+    render('admin/orders', ['title' => 'Manage orders', 'orders' => $orders, 'q' => $q, 'page' => $page, 'pages' => $pages]);
 }
 
 // Form post: change the status of an order.

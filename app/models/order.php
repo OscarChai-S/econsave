@@ -101,18 +101,27 @@ function orders_for_user($userId, $limit = 0) {
 }
 
 // Newest first. $q searches the order number and the customer's name.
-function orders_all($limit = 0, $q = '') {
-    $sql = order_list_sql();
-    $types = '';
-    $params = [];
-    if ($q !== '') {
-        $sql .= ' WHERE (o.order_no LIKE ? OR u.full_name LIKE ?)';
-        $types = 'ss';
-        $params = ['%' . $q . '%', '%' . $q . '%'];
+function orders_all($limit = 0, $q = '', $offset = 0) {
+    [$where, $types, $params] = orders_all_filter($q);
+    $sql = order_list_sql() . $where . ' ORDER BY o.id DESC';
+    if ($limit) {
+        $sql .= ' LIMIT ? OFFSET ?';
+        $types .= 'ii';
+        array_push($params, (int)$limit, (int)$offset);
     }
-    $sql .= ' ORDER BY o.id DESC';
-    if ($limit) $sql .= ' LIMIT ' . (int)$limit;
     return db_query($sql, $types, $params);
+}
+
+function orders_all_count($q = '') {
+    [$where, $types, $params] = orders_all_filter($q);
+    $rows = db_query('SELECT COUNT(*) AS n FROM orders o JOIN users u ON u.id = o.user_id' . $where, $types, $params);
+    return $rows === false ? false : (int)$rows[0]['n'];
+}
+
+function orders_all_filter($q) {
+    if ($q === '') return ['', '', []];
+    $search = '%' . $q . '%';
+    return [' WHERE (o.order_no LIKE ? OR u.full_name LIKE ?)', 'ss', [$search, $search]];
 }
 
 // Orders in the given statuses, oldest first (for the fulfilment board).

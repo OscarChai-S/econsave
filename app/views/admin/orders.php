@@ -1,3 +1,11 @@
+<?php
+$orderPagePath = function ($number) use ($q) {
+    $query = $number > 1 ? ['page' => $number] : [];
+    if ($q !== '') $query['q'] = $q;
+    return '/admin/orders' . ($query ? '?' . http_build_query($query) : '');
+};
+$orderBackPath = $orderPagePath($page);
+?>
 <section class="section">
     <div class="wrap console">
         <?php $panel = 'admin'; $here = 'orders'; require APP_PATH . '/views/partials/panel_nav.php'; ?>
@@ -29,7 +37,7 @@
                                     <?php else: ?>
                                         <form method="post" action="<?= BASE_URL ?>/admin/order_status" class="inline-row">
                                             <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="id" value="<?= (int)$o['id'] ?>">
-                                            <input type="hidden" name="back" value="<?= e(current_path()) ?>">
+                                            <input type="hidden" name="back" value="<?= e($orderBackPath) ?>">
                                             <label class="sr" for="os_<?= (int)$o['id'] ?>">Status for <?= e($o['order_no']) ?></label>
                                             <select class="select" id="os_<?= (int)$o['id'] ?>" name="status">
                                                 <?php foreach (order_statuses() as $s): ?>
@@ -46,6 +54,13 @@
                     </table>
                 </div>
                 <p class="hint">Cancelling an order puts its items back in stock. A cancelled order cannot be reopened.</p>
+            <?php endif; ?>
+            <?php if ($pages > 1): ?>
+                <nav class="pagination" aria-label="Order pages">
+                    <?php if ($page > 1): ?><a href="<?= e(BASE_URL . $orderPagePath($page - 1)) ?>">Previous</a><?php endif; ?>
+                    <span class="inline-row" aria-current="page">Page <?= $page ?> of <?= $pages ?></span>
+                    <?php if ($page < $pages): ?><a href="<?= e(BASE_URL . $orderPagePath($page + 1)) ?>">Next</a><?php endif; ?>
+                </nav>
             <?php endif; ?>
             </div>
         </div>
