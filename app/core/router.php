@@ -72,6 +72,7 @@ function route() {
 
         'admin/index'           => ['admin',    'admin_index'],
         'admin/products'        => ['admin',    'admin_products'],
+        'admin/product'         => ['admin',    'admin_product'],
         'admin/product_archive' => ['admin',    'admin_product_archive'],
         'admin/orders'          => ['admin',    'admin_orders'],
         'admin/order_status'    => ['admin',    'admin_order_status'],

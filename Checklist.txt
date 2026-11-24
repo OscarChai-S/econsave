@@ -16,11 +16,11 @@ Member Maintenance
 . Member Registration			✅
 . Profile Photo Upload			//✅
 
-Product Maintenance (Admin)
-. Product Listing + Detail		✅
-. Basic Searching			✅
-. Product CRUD				✅
-. Product Photo Upload			✅
+Product Maintenance
+. Admin product listing, search and read-only detail (live, pending, rejected, draft and archived)	✅
+. Admin archive (retains product and order history)	✅
+. Product creation, editing and photo upload are vendor-only for their own listings	✅
+. Seller attribution comes from the signed-in vendor account	✅
 
 Shopping Cart (Member)
 . Product Listing + Detail		✅

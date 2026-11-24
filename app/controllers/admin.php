@@ -28,6 +28,29 @@ function admin_products() {
     render('admin/products', ['title' => 'Manage products', 'products' => $products, 'q' => $q]);
 }
 
+function admin_product($id = '') {
+    require_role(['admin']);
+    if (!in_array($_SERVER['REQUEST_METHOD'], ['GET', 'HEAD'], true)) {
+        header('Allow: GET, HEAD');
+        http_response_code(405);
+        return;
+    }
+    if (!ctype_digit($id) || (int)$id < 1) {
+        home_not_found();
+        return;
+    }
+    $product = product_find($id);
+    if ($product === false) db_fail();
+    if (!$product) {
+        home_not_found();
+        return;
+    }
+    $images = product_images_for($product);
+    if ($images === false) db_fail();
+
+    render('admin/product', ['title' => $product['name'], 'product' => $product, 'images' => $images]);
+}
+
 function admin_product_archive() {
     require_role(['admin']);
     post_only();
