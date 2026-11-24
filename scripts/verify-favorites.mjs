@@ -375,8 +375,10 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     const checkout = await first.request('/order/checkout');
     const addressId = checkout.text.match(/name="address_id" value="(\d+)"/)?.[1];
     const delivery = checkout.text.match(/id="co_date" name="date" value="([^"]+)"/);
-    assert.ok(addressId && delivery, checkout.text);
-    check((await first.request('/order/checkout', { address_id: addressId, date: delivery[1], payment: 'cod' })).status === 302
+    const reviewToken = checkout.text.match(/name="review_token" value="([a-f0-9]{64})"/)?.[1];
+    assert.ok(addressId && delivery && reviewToken, checkout.text);
+    const placed = await first.request('/order/checkout', { address_id: addressId, date: delivery[1], payment: 'cod', review_token: reviewToken });
+    check(placed.status === 302 && placed.headers.get('location').includes('/order/view/')
         && favoritesInDatabase().some(row => Number(row.product_id) === productId),
     'checkout preserves favorites after purchasing');
     query("UPDATE users SET password_hash = 'invalidated-for-verification' WHERE id = ?", [firstId]);

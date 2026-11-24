@@ -3,22 +3,37 @@ function order_index() {
     redirect('/order/history');
 }
 
+function order_checkout_review_token($userId, $cart) {
+    $items = [];
+    foreach ($cart['items'] as $item) {
+        $items[(int)$item['id']] = [(int)$item['qty'], (int)round((float)$item['price'] * 100), $item['short']];
+    }
+    ksort($items, SORT_NUMERIC);
+    $summary = [$userId, $items, (int)round($cart['subtotal'] * 100),
+                (int)round($cart['delivery'] * 100), (int)round($cart['total'] * 100)];
+    $_SESSION['checkout_review_key'] ??= random_bytes(32);
+    return hash_hmac('sha256', json_encode($summary), $_SESSION['checkout_review_key']);
+}
+
 // URL: /order/checkout   (shows the page, and places the order when it is submitted)
 // The order is delivered to the person's saved delivery address.
 function order_checkout() {
     require_role(['customer']);
+    $userId = (int)$_SESSION['user']['id'];
+    $submitted = $_SERVER['REQUEST_METHOD'] === 'POST';
+    $changingAddress = false;
+    if ($submitted) {
+        csrf_verify();
+        $_SESSION['checkout_draft'] = ['date' => post_str('date'), 'payment' => post_str('payment')];
+        $changingAddress = post_str('intent') === 'address';
+    }
     $cart = cart_details();
     if ($cart === false) db_fail();
     if (!$cart['items']) {
-        notice('Your cart is empty.', 'error');
+        notice($submitted && !$changingAddress ? 'Your cart changed and is now empty.' : 'Your cart is empty.', 'error');
         redirect('/cart');
     }
-    $userId = (int)$_SESSION['user']['id'];
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        csrf_verify();
-        $_SESSION['checkout_draft'] = ['date' => post_str('date'), 'payment' => post_str('payment')];
-        if (post_str('intent') === 'address') redirect('/account?next=checkout#addresses');
-    }
+    if ($changingAddress) redirect('/account?next=checkout#addresses');
     $address = address_default($userId);
     if ($address === false) db_fail();
     if (!$address) {
@@ -27,22 +42,21 @@ function order_checkout() {
     }
 
     $dates = array_values(array_unique(array_column(delivery_windows(), 'date')));
+    $methods = payment_methods();
     $old = ($_SESSION['checkout_draft'] ?? []) + ['date' => '', 'payment' => 'cod'];
-    if (!in_array($old['date'], $dates, true)) $old['date'] = $dates[0] ?? '';
-    if (!isset(payment_methods()[$old['payment']])) $old['payment'] = 'cod';
     $errors = [];
 
-    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-        csrf_verify();
-        $old['date']    = post_str('date');
-        $old['payment'] = post_str('payment');
-
-        if ((int)post_str('address_id') !== (int)$address['id']) $errors['form'] = 'Your delivery address changed. Please check it and place the order again.';
-        if (!in_array($old['date'], $dates, true))                $errors['date'] = 'Choose an available delivery date.';
-        if (!isset(payment_methods()[$old['payment']]))           $errors['payment'] = 'Choose a payment method.';
+    if ($submitted) {
+        if (!hash_equals(order_checkout_review_token($userId, $cart), post_str('review_token'))) {
+            $errors['form'] = 'Review the updated order summary before placing your order.';
+        } elseif ((int)post_str('address_id') !== (int)$address['id']) {
+            $errors['form'] = 'Your delivery address changed. Please check it and place the order again.';
+        }
+        if (!in_array($old['date'], $dates, true)) $errors['date'] = 'Choose an available delivery date.';
+        if (!isset($methods[$old['payment']])) $errors['payment'] = 'Choose a payment method.';
         foreach ($cart['items'] as $it) {
             if ($it['short']) {
-                $errors['form'] = 'Only ' . (int)$it['stock'] . ' of "' . $it['name'] . '" left. Please lower its quantity in your cart.';
+                $errors['form'] = trim(($errors['form'] ?? '') . ' Only ' . (int)$it['stock'] . ' of "' . $it['name'] . '" left. Please lower its quantity in your cart.');
                 break;
             }
         }
@@ -54,16 +68,27 @@ function order_checkout() {
             list($orderNo, $problem) = order_create($userId, $ship, $cart['items'], $cart['subtotal'], $cart['delivery'], $cart['total']);
             if ($orderNo) {
                 unset($_SESSION['cart'], $_SESSION['cart_draft_revision']);
-                unset($_SESSION['checkout_draft']);
+                unset($_SESSION['checkout_draft'], $_SESSION['checkout_review_key']);
                 notice('Order ' . $orderNo . ' placed. Thank you!');
                 redirect('/order/view/' . $orderNo);
             }
             $errors['form'] = $problem;
+            if (!cart_restore()) db_fail();
+            $cart = cart_details();
+            if ($cart === false) db_fail();
+            if (!$cart['items']) {
+                notice($problem, 'error');
+                redirect('/cart');
+            }
         }
+    } else {
+        if (!in_array($old['date'], $dates, true)) $old['date'] = $dates[0] ?? '';
+        if (!isset($methods[$old['payment']])) $old['payment'] = 'cod';
     }
 
     render('order/checkout', ['title' => 'Checkout', 'cart' => $cart, 'address' => $address, 'old' => $old,
-                              'errors' => $errors, 'dates' => $dates, 'methods' => payment_methods()]);
+                              'reviewToken' => order_checkout_review_token($userId, $cart),
+                              'errors' => $errors, 'dates' => $dates, 'methods' => $methods]);
 }
 
 function order_history() {

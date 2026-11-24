@@ -10,10 +10,12 @@ function order_statuses() {
 function order_create($userId, $ship, $items, $subtotal, $delivery, $total) {
     if (!db_begin()) return [null, db_error_message()];
     $lockedItems = [];
+    $quantities = [];
     $liveSubtotal = 0.0;
     usort($items, function ($first, $second) { return (int)$first['id'] <=> (int)$second['id']; });
     foreach ($items as $item) {
         $rows = db_query('SELECT * FROM products WHERE id = ? FOR UPDATE', 'i', [(int)$item['id']]);
+        if ($rows === false) { db_rollback(); return [null, db_error_message()]; }
         $live = $rows[0] ?? null;
         if (!$live || $live['status'] !== 'live' || (int)$item['qty'] < 1 || (int)$item['qty'] > 99 || (int)$live['stock'] < (int)$item['qty']
             || (int)round((float)$live['price'] * 100) !== (int)round((float)$item['price'] * 100)) {
@@ -21,6 +23,7 @@ function order_create($userId, $ship, $items, $subtotal, $delivery, $total) {
             return [null, 'A product price, availability or stock changed. Review your cart before placing the order again.'];
         }
         $live['qty'] = (int)$item['qty'];
+        $quantities[(int)$item['id']] = $live['qty'];
         $lockedItems[] = $live;
         $liveSubtotal += (float)$live['price'] * $live['qty'];
     }
@@ -30,6 +33,12 @@ function order_create($userId, $ship, $items, $subtotal, $delivery, $total) {
         || (int)round($total * 100) !== (int)round(($liveSubtotal + $liveDelivery) * 100)) {
         db_rollback();
         return [null, 'Your cart total changed. Review your cart and try again.'];
+    }
+    $savedQuantities = cart_saved_quantities($userId, true);
+    if ($savedQuantities === false) { db_rollback(); return [null, db_error_message()]; }
+    if ($savedQuantities !== $quantities) {
+        db_rollback();
+        return [null, 'Your cart items or quantities changed. Review the updated order summary before placing your order.'];
     }
     $items = $lockedItems;
 
@@ -58,8 +67,11 @@ function order_create($userId, $ship, $items, $subtotal, $delivery, $total) {
     }
 
     $orderNo = 'ES-' . (1000 + $orderId);
+    $productIds = array_keys($quantities);
+    $marks = implode(',', array_fill(0, count($productIds), '?'));
     if (!db_query('UPDATE orders SET order_no = ? WHERE id = ?', 'si', [$orderNo, $orderId])
-        || !db_query('DELETE FROM cart_items WHERE user_id = ?', 'i', [(int)$userId])) {
+        || !db_query("DELETE FROM cart_items WHERE user_id = ? AND product_id IN ($marks)",
+                     str_repeat('i', count($productIds) + 1), array_merge([(int)$userId], $productIds))) {
         db_rollback();
         return [null, db_error_message()];
     }

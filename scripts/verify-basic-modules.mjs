@@ -626,24 +626,27 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     check(checkout.text.includes('class="summary summary-static checkout-summary"'), 'checkout summary scrolls normally rather than sticking');
     const addressId = checkout.text.match(/name="address_id" value="(\d+)"/)?.[1];
     const deliveryDate = checkout.text.match(/id="co_date" name="date" value="([^"]+)"/)?.[1];
-    assert.ok(addressId && deliveryDate);
+    const reviewToken = checkout.text.match(/name="review_token" value="([a-f0-9]{64})"/)?.[1];
+    assert.ok(addressId && deliveryDate && reviewToken);
     check(!checkout.text.includes('name="slot"') && !checkout.text.includes('Delivery time'),
         'checkout offers a delivery date without a delivery time selection');
     for (const invalidDate of ['', '2000-01-01', '2099-01-01', 'not-a-date']) {
-        const rejected = await member.request('/order/checkout', { address_id: addressId, date: invalidDate, payment: 'cod' });
+        const rejected = await member.request('/order/checkout', { address_id: addressId, date: invalidDate, payment: 'cod', review_token: reviewToken });
         check(rejected.status === 200 && rejected.text.includes('Choose an available delivery date.')
             && query('SELECT * FROM orders WHERE user_id = ?', [memberId]).length === 0,
         `checkout rejects an unavailable delivery date (${invalidDate || 'empty'}) without creating an order`);
     }
     const addressChange = await member.request('/order/checkout', {
-        address_id: addressId, date: deliveryDate, payment: 'bank', intent: 'address',
+        address_id: addressId, date: deliveryDate, payment: 'bank', review_token: reviewToken, intent: 'address',
     });
     const resumedCheckout = await member.request('/order/checkout');
     check(addressChange.status === 302 && addressChange.headers.get('location').includes('/account?next=checkout#addresses')
         && resumedCheckout.text.includes(`id="co_date" name="date" value="${deliveryDate}"`)
         && resumedCheckout.text.includes('value="bank" checked'),
     'changing the delivery address preserves the requested date and payment without a time selection');
-    const placed = await member.request('/order/checkout', { address_id: addressId, date: deliveryDate, payment: 'cod' });
+    const resumedReviewToken = resumedCheckout.text.match(/name="review_token" value="([a-f0-9]{64})"/)?.[1];
+    assert.ok(resumedReviewToken);
+    const placed = await member.request('/order/checkout', { address_id: addressId, date: deliveryDate, payment: 'cod', review_token: resumedReviewToken });
     check(placed.status === 302 && placed.headers.get('location').includes('/order/view/'), 'checkout creates an order without a delivery time or real payment');
     const order = query('SELECT * FROM orders WHERE user_id = ?', [memberId])[0];
     const savedDeliveryDate = new Date(`${deliveryDate}T12:00:00Z`);
