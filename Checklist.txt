@@ -27,6 +27,7 @@ Shopping Cart (Member)
 . Basic Searching			✅
 . Shopping Cart				✅
 . Checkout + Create Order		✅
+[NOTE] For Section 4.3, checkout requires an available delivery date and saves it with the order as a date-only value.
 [NOTE] Payment is excluded from basic.
 
 Order Maintenance
@@ -35,6 +36,5 @@ Order Maintenance
 
 added favicon.ico logo.png at public\assets\images
 //Search bar in admin panel would affect nav search bar labeled with Search products
-//Delivery time are limited to three slot, if none chosen, cannot checkout
 
 

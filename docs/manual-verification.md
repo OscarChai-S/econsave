@@ -231,9 +231,13 @@ DROP TRIGGER IF EXISTS qa_manual_photo_failure;
 
 **Precondition:** Customer A's basket has two RM4.25 items and no other products; initial stock is 10.
 
-**Steps:** Save a valid delivery address if needed. Choose an offered future calendar date, select Cash on delivery, and place the order without selecting a delivery time. Record its number, then inspect My orders, its detail page, Admin → Orders and the product stock. Request the same order detail URL as Customer B.
+**Steps**
 
-**Expected:** One order is created with quantity two, subtotal RM8.50, delivery RM5.00 and total RM13.50. Stock becomes eight and the basket clears, including after logout/login. The member and Admin see the order; Customer B receives 404. No payment provider is called.
+1. Save a valid delivery address if needed. Open checkout and confirm that the only scheduling control is the Delivery date picker. Select Cash on delivery.
+2. Clear the date and submit. Resend the checkout request with a date later than the last date offered in the calendar, keeping the other fields valid. After each attempt, verify that checkout shows the “Choose an available delivery date.” error, My orders has no new entry, and the basket and stock are unchanged.
+3. Return to checkout, select and record an offered date, and place the order. Record its number, then inspect My orders, its detail page, Admin → Orders and the product stock. Request the same order detail URL as Customer B.
+
+**Expected:** One order is created with quantity two, subtotal RM8.50, delivery RM5.00 and total RM13.50. Under Requested delivery, the order detail shows the selected date with no time. Stock becomes eight and the basket clears, including after logout/login. The member and Admin see the order; Customer B receives 404. No payment provider is called.
 
 ### T27 — Archiving preserves historical orders
 
