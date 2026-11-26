@@ -56,7 +56,7 @@ Unconfirmed signup does not create an authenticated customer session. A correct-
 
 The signup verification page supports resending the link and correcting the signup email using the current password. Logging in to an unfinished registration returns to this page. Open **My account → Manage email** after signup to change an email using the current password. Later changes preserve the completed signup verification and invalidate old verification and recovery links without sending another verification email. Tokens contain 32 random bytes, are stored only as SHA-256 hashes, expire after 30 minutes, and are single-use. Issuing a replacement revokes the earlier signup link. A private storage lock serializes staging and confirmation, while the database transaction creates the verified customer and records the audit event together.
 
-Signup resends have a 60-second cooldown and at most five requests per customer/requester per hour. Public link results and submission notices do not reveal account existence. Missing transport settings are shown on the signup verification page. Active accounts cannot issue or consume signup verification links.
+New signups, resends and pending email corrections share a 60-second cooldown per signup draft or destination email, with a maximum of five verification requests per hour per draft, email or requester address. Failed mail submissions count toward these limits. Public link results and submission notices do not reveal account existence. Missing transport settings are shown on the signup verification page. Active accounts cannot issue or consume signup verification links.
 
 ## Saved cart and Favorites
 

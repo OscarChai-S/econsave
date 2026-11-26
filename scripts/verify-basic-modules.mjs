@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn, spawnSync } from 'node:child_process';
 import { randomBytes, createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { promisify } from 'node:util';
 import { verifyAccountMigration, verifyAccountFlows } from './account-checks.mjs';
 import { verifySupportInbox } from './admin-support-checks.mjs';
 
@@ -143,6 +144,19 @@ async function resetLink(client, token) {
     assert.equal(entry.status, 302);
     assert.ok(entry.headers.get('location').endsWith('/auth/reset'));
     return client.request('/auth/reset');
+}
+
+async function reserveRecoveryLink(email, requester) {
+    const { stdout } = await promisify(execFile)(php, ['-r', `
+require getenv('ECONSAVE_APP_CONFIG');
+require APP_PATH . '/core/database.php';
+require APP_PATH . '/models/user.php';
+require APP_PATH . '/controllers/recovery.php';
+$_SERVER['REMOTE_ADDR'] = $argv[2];
+$result = recovery_reserve_link($argv[1], 'customer');
+echo $result === false ? 'unavailable' : ($result['retry_after'] ?? 'reserved');`, email, requester],
+    { env: environment, windowsHide: true });
+    return stdout;
 }
 
 try {
@@ -637,16 +651,25 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
         `reset token belongs to the fixture member (assigned: ${requestedToken?.user_id !== null}; consumed: ${requestedToken?.used_at !== null})`);
     check(messages.length === 1 && messages[0].includes('Reset your Econsave password'),
         `native PHP mail delivers reset message into local SMTP capture (messages: ${messages.length}; connections: ${smtpConnections}; commands: ${smtpCommands})`);
+    const repeatRecovery = new Client();
+    await repeatRecovery.request('/auth/forgot');
+    const rapidReset = await repeatRecovery.request('/auth/forgot', { email: email.toUpperCase() });
+    check(rapidReset.status === 429 && rapidReset.headers.get('retry-after') === '60'
+        && rapidReset.text.includes('Wait 60 seconds') && messages.length === 1
+        && query('SELECT id FROM password_reset_tokens WHERE user_id = ?', [memberId]).length === 1,
+        'reset cooldown prevents duplicate mail and token creation across sessions and email casing');
     const capturedToken = messages[0].match(/token=([a-f0-9]{64})/)?.[1];
     assert.ok(capturedToken);
     const storedToken = query('SELECT token_hash, TIMESTAMPDIFF(MINUTE, UTC_TIMESTAMP(), expires_at) AS minutes FROM password_reset_tokens WHERE user_id = ?', [memberId])[0];
     check(storedToken.token_hash === createHash('sha256').update(capturedToken).digest('hex')
         && storedToken.token_hash !== capturedToken && Number(storedToken.minutes) >= 29, 'reset token is hashed and expires after 30 minutes');
-    query('UPDATE password_reset_tokens SET expires_at = UTC_TIMESTAMP() - INTERVAL 1 SECOND WHERE user_id = ?', [memberId]);
+    query('UPDATE password_reset_tokens SET expires_at = UTC_TIMESTAMP() - INTERVAL 1 SECOND, created_at = CURRENT_TIMESTAMP() - INTERVAL 61 SECOND WHERE user_id = ?', [memberId]);
     const resetClient = new Client();
     check((await resetLink(resetClient, capturedToken)).text.includes('expired or has already been used'), 'expired reset link is rejected');
     await recovery.request('/auth/forgot', { email });
     const liveToken = messages.at(-1).match(/token=([a-f0-9]{64})/)[1];
+    check(liveToken !== capturedToken && messages.length === 2, 'reset becomes available again after the cooldown');
+    query('UPDATE password_reset_tokens SET created_at = CURRENT_TIMESTAMP() - INTERVAL 61 SECOND WHERE user_id = ?', [memberId]);
     await recovery.request('/auth/forgot', { email });
     const otherToken = messages.at(-1).match(/token=([a-f0-9]{64})/)[1];
     const resetPage = await resetLink(resetClient, liveToken);
@@ -674,8 +697,35 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     const suspended = await recovery.request('/auth/forgot', { email: roles.customer.email });
     check(unknown.text.includes('If an eligible account matches') && suspended.text.includes('If an eligible account matches')
         && messages.length === sentBeforeUnknown, 'unknown and suspended accounts get generic response without mail');
-    for (let count = 0; count < 3; count++) await recovery.request('/auth/forgot', { email: `absent-${count}-${suffix}@example.test` });
-    check((await recovery.request('/auth/forgot', { email })).text.includes('Too many requests'), 'recovery throttles the sixth hourly request');
+    const repeatedUnknown = await recovery.request('/auth/forgot', { email: `unknown-${suffix}@example.test` });
+    check(repeatedUnknown.status === rapidReset.status
+        && repeatedUnknown.headers.get('retry-after') === rapidReset.headers.get('retry-after')
+        && messages.length === sentBeforeUnknown, 'unknown email gets the same cooldown response as a known email');
+    for (let count = 0; count < 2; count++) await recovery.request('/auth/forgot', { email: `absent-${count}-${suffix}@example.test` });
+    query('CREATE TRIGGER qa_delay_reset_insert BEFORE INSERT ON password_reset_tokens FOR EACH ROW DO SLEEP(0.4)');
+    try {
+        const sharedRequester = await Promise.all([
+            reserveRecoveryLink(`parallel-one-${suffix}@example.test`, '127.0.0.1'),
+            reserveRecoveryLink(`parallel-two-${suffix}@example.test`, '127.0.0.1'),
+        ]);
+        check(sharedRequester.sort().join(',') === '3600,reserved'
+            && query('SELECT id FROM password_reset_tokens').length === 5,
+            'simultaneous reset requests for different emails share the last hourly requester slot');
+        const hourlyBlock = await recovery.request('/auth/forgot', { email });
+        check(hourlyBlock.status === 429 && hourlyBlock.headers.get('retry-after') === '3600'
+            && hourlyBlock.text.includes('Too many requests') && messages.length === sentBeforeUnknown,
+            'recovery throttles the sixth hourly request without sending mail');
+        query('DELETE FROM password_reset_tokens');
+        const sharedEmail = await Promise.all([
+            reserveRecoveryLink(email, '127.0.0.2'),
+            reserveRecoveryLink(email, '127.0.0.3'),
+        ]);
+        check(sharedEmail.sort().join(',') === '60,reserved'
+            && query('SELECT id FROM password_reset_tokens').length === 1,
+            'simultaneous reset requests from different addresses share the email cooldown');
+    } finally {
+        query('DROP TRIGGER qa_delay_reset_insert');
+    }
     query('DELETE FROM password_reset_tokens');
     await close(smtp);
     const failedDelivery = await recovery.request('/auth/forgot', { email });
