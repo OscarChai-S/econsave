@@ -315,6 +315,9 @@ export async function verifyAccountFlows(context) {
     await ownerRecovery.request('/auth/owner_recovery', { email: 'attacker@example.test', username: staffUsername });
     check(messages.length === beforeOwner + 1 && messages.at(-1).includes('verify-owner@example.test')
         && !messages.at(-1).includes('attacker@example.test'), 'owner recovery sends only to the configured owner address');
+    const repeatedOwner = await ownerRecovery.request('/auth/owner_recovery', {});
+    check(repeatedOwner.status === 429 && repeatedOwner.headers.get('retry-after') === '60'
+        && messages.length === beforeOwner + 1, 'owner recovery shares the reset email cooldown');
     const ownerToken = messages.at(-1).match(/token=([a-f0-9]{64})/)?.[1];
     assert.ok(ownerToken);
     query("UPDATE password_reset_tokens SET purpose = 'customer' WHERE user_id = ?", [roles.admin.id]);

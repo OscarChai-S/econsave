@@ -279,7 +279,7 @@ DROP TRIGGER IF EXISTS qa_manual_photo_failure;
 
 ### T32 — Successful reset consumes links and invalidates sessions
 
-**Precondition:** Customer A has two independent authenticated sessions. Request two fresh reset emails and retain their links privately.
+**Precondition:** Customer A has two independent authenticated sessions. Request two fresh reset emails at least 60 seconds apart and retain their links privately.
 
 **Steps:** Use the first link and save a valid new password. Refresh `/account` in both earlier sessions. Try the old and new passwords in fresh login attempts. Reopen the used link and the second unused link in fresh browser profiles.
 
@@ -303,15 +303,15 @@ DROP TRIGGER IF EXISTS qa_manual_photo_failure;
 
 **Precondition:** A fresh disposable verification database or no recovery attempts from this requester/email within the previous hour.
 
-**Steps:** Send five syntactically valid recovery requests from one requester. Send a sixth, including a different email to check the requester-wide limit.
+**Steps:** Request recovery, then immediately submit the same email in a new browser session. Send four further valid requests from the original requester using different email addresses. Try one more request with another email address.
 
-**Expected:** The first five produce the generic response; the sixth reports too many requests and does not create another token or message. Requests for unknown accounts also count toward this shared limit. Run this case last among normal mail tests or use an isolated recovery dataset.
+**Expected:** The repeated email returns HTTP 429 with `Retry-After: 60`. The first five accepted requests show the generic response. The next one returns HTTP 429 with `Retry-After: 3600`. Neither throttled request creates a token or sends a message. Requests for unknown accounts also count toward the hourly limit. Run this case last among normal mail tests or use an isolated recovery dataset.
 
 ### T36 — Mail submission failure invalidates the new link
 
 **Precondition:** Disposable mail runtime, no throttle in effect. Keep the valid recovery configuration but stop its loopback SMTP capture or direct that runtime to a closed loopback port.
 
-**Steps:** Request recovery for Customer A. Inspect the latest test token's `used_at` and the PHP error log. Restore the capture/transport and request another reset.
+**Steps:** Request recovery for Customer A. Inspect the latest test token's `used_at` and the PHP error log. Restore the capture/transport and request another reset after the 60-second cooldown.
 
 **Expected:** The public response remains generic. The failed submission's token has been consumed, and the log records a transport diagnostic without the account email, raw token or reset URL. After transport restoration, actual capture succeeds again.
 

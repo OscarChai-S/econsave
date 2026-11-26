@@ -232,6 +232,15 @@ require $public . '/index.php';`);
     const beforeResend = captures().length;
     await registered.request('/account/verification', {});
     check(captures().length === beforeResend, 'verification resend cooldown prevents duplicate mail');
+    const repeatSignup = new Client();
+    await repeatSignup.request('/auth/register');
+    const repeat = await repeatSignup.request('/auth/register', {
+        username: `repeat${suffix}`, email: email.toUpperCase(), full_name: 'Repeat Signup',
+        phone: '0123456789', password, confirm_password: password,
+    });
+    check(repeat.text.includes('Wait 60 seconds') && captures().length === beforeResend
+        && Object.keys(registrationState().drafts).length === 1,
+        'fresh signup attempts share the destination email cooldown across sessions and email casing');
     check((await guest.request('/admin/outbox')).status === 302 && (await registered.request('/admin/outbox')).status === 302 && (await roles.staff.client.request('/admin/outbox')).status === 403, 'development outbox is administrator-only');
     check((await admin.request('/admin/outbox')).text.includes('Open captured token flow'), 'local administrator can inspect captured verification links');
     check((await guest.request('/storage/mail-outbox')).status === 404, 'private capture is not a public storage route');
@@ -256,9 +265,9 @@ require $public . '/index.php';`);
     await registered.request('/account/verification', { action: 'email', email: signupEmail, current_password: password });
     check((await verifyLink(new Client(), oldEmailLink)).text.includes('invalid, expired or already used')
         && latestToken('Verify your', signupEmail), 'correcting signup email revokes the previous link and sends a new signup link');
-    while (registrationState().requests.filter(request => request.registration_id === registrationId).length < 5) {
+    for (let count = 3; count < 5; count++) {
         ageRegistrationRequests();
-        await registered.request('/account/verification', {});
+        assert.equal((await registered.request('/account/verification', {})).status, 302);
     }
     ageRegistrationRequests();
     const cappedMessages = captures().length;
@@ -309,6 +318,10 @@ require getenv("ECONSAVE_PUBLIC_DIR") . "/index.php";`;
             && query('SELECT * FROM users WHERE username=? OR email=?', [failedSignupDetails.username, failedSignupDetails.email]).length === 0
             && captures().length === failureMessages, `${label} leaves no database account and shows a signup error`);
     }
+    const blockedRetry = phpRun(signupRequest, JSON.stringify(failedSignupDetails), { ECONSAVE_TEST_SESSIONS: temporary });
+    check(blockedRetry.includes('Wait 60 seconds') && captures().length === failureMessages,
+        'failed signup mail attempts count toward the destination email cooldown');
+    ageRegistrationRequests();
     phpRun(signupRequest, JSON.stringify(failedSignupDetails), { ECONSAVE_TEST_SESSIONS: temporary });
     check(query('SELECT * FROM users WHERE username=?', [failedSignupDetails.username]).length === 0
         && latestToken('Verify your', failedSignupDetails.email), 'failed delivery does not reserve the account or prevent signup retry');
@@ -410,6 +423,7 @@ require getenv("ECONSAVE_PUBLIC_DIR") . "/index.php";`;
         const tokens = [];
         for (const draft of [earlier, later]) {
             const applicant = new Client();
+            ageRegistrationRequests();
             await applicant.request('/auth/register');
             assert.equal((await applicant.request('/auth/register', draft)).headers.get('location'), base + '/account/verification');
             const draftToken = latestToken('Verify your', draft.email);

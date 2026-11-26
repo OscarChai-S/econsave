@@ -2,6 +2,68 @@
 
 require_once APP_PATH . '/core/recovery_mail.php';
 
+function recovery_reserve_link($email, $purpose) {
+    $emailHash = hash('sha256', strtolower($email));
+    $requesterHash = hash('sha256', $_SERVER['REMOTE_ADDR'] ?? '');
+    $locks = [];
+    try {
+        foreach (['requester' => $requesterHash, 'email' => $emailHash] as $scope => $hash) {
+            $name = hash('sha256', DB_NAME . ':password-reset:' . $scope . ':' . $hash);
+            $lock = db_query('SELECT GET_LOCK(?, 3) AS acquired', 's', [$name]);
+            if ((int)($lock[0]['acquired'] ?? 0) !== 1) return false;
+            $locks[] = $name;
+        }
+        $recent = db_query('SELECT COUNT(*) AS total,
+                COALESCE(SUM(email_hash = ? AND created_at > CURRENT_TIMESTAMP() - INTERVAL 60 SECOND), 0) AS cooldown
+            FROM password_reset_tokens
+            WHERE created_at > CURRENT_TIMESTAMP() - INTERVAL 1 HOUR AND (email_hash = ? OR requester_hash = ?)',
+            'sss', [$emailHash, $emailHash, $requesterHash]);
+        if ($recent === false) return false;
+        if ((int)$recent[0]['total'] >= 5) return ['retry_after' => 3600];
+        if ((int)$recent[0]['cooldown'] > 0) return ['retry_after' => 60];
+
+        if ($purpose === 'owner_admin') {
+            $user = user_find(OWNER_ADMIN_ID);
+            $eligible = $user && $user['role'] === 'admin' && $user['status'] === 'active';
+        } else {
+            $user = user_find_by_email(strtolower($email));
+            $eligible = $user && $user['status'] !== 'suspended';
+        }
+        if ($user === false) return false;
+        $userId = $eligible ? (int)$user['id'] : null;
+        $token = bin2hex(random_bytes(32));
+        $saved = db_query('INSERT INTO password_reset_tokens (user_id, purpose, email_hash, requester_hash, token_hash, expires_at)
+            VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP() + INTERVAL 30 MINUTE)',
+            'issss', [$userId, $purpose, $emailHash, $requesterHash, hash('sha256', $token)]);
+        return $saved ? ['token' => $userId ? $token : null] : false;
+    } finally {
+        foreach ($locks as $name) db_query('SELECT RELEASE_LOCK(?)', 's', [$name]);
+    }
+}
+
+function recovery_request_link($email, $purpose) {
+    $reservation = recovery_reserve_link($email, $purpose);
+    if ($reservation === false) return 'Password recovery is temporarily unavailable.';
+    if (isset($reservation['retry_after'])) {
+        $retryAfter = $reservation['retry_after'];
+        http_response_code(429);
+        header('Retry-After: ' . $retryAfter);
+        return $retryAfter === 60
+            ? 'Too many requests. Wait 60 seconds before requesting another reset link.'
+            : 'Too many requests. Wait an hour before trying again.';
+    }
+    if ($token = $reservation['token']) {
+        $subject = $purpose === 'owner_admin' ? 'Reset your Econsave owner password' : 'Reset your Econsave password';
+        $url = PASSWORD_RESET_ORIGIN . '/auth/reset?token=' . rawurlencode($token);
+        $body = "Use this link within 30 minutes to choose a new password:\n\n" . $url
+            . "\n\nIf you did not request this, you can ignore this email.";
+        if (!recovery_send_mail($email, $subject, $body)) {
+            db_query('UPDATE password_reset_tokens SET used_at = UTC_TIMESTAMP() WHERE token_hash = ?', 's', [hash('sha256', $token)]);
+        }
+    }
+    return null;
+}
+
 function recovery_forgot() {
     $errors = [];
     $email = '';
@@ -13,30 +75,9 @@ function recovery_forgot() {
         if ($emailError) {
             $errors['email'] = $emailError;
         } elseif (recovery_mail_available()) {
-            $emailHash = hash('sha256', $email);
-            $requesterHash = hash('sha256', $_SERVER['REMOTE_ADDR'] ?? '');
-            $recent = db_query('SELECT COUNT(*) AS n FROM password_reset_tokens WHERE created_at > CURRENT_TIMESTAMP() - INTERVAL 1 HOUR AND (email_hash = ? OR requester_hash = ?)', 'ss', [$emailHash, $requesterHash]);
-            if ($recent === false) {
-                $errors['form'] = 'Password recovery is unavailable. You can send an account help request below.';
-            } elseif ((int)$recent[0]['n'] >= 5) {
-                $errors['form'] = 'Too many requests. Wait an hour before trying again, or send an account help request.';
-            } else {
-                $user = user_find_by_email($email);
-                $token = bin2hex(random_bytes(32));
-                $tokenHash = hash('sha256', $token);
-                $userId = $user && $user['status'] !== 'suspended' ? (int)$user['id'] : null;
-                $saved = $user !== false && db_query("INSERT INTO password_reset_tokens (user_id, purpose, email_hash, requester_hash, token_hash, expires_at) VALUES (?, 'customer', ?, ?, ?, UTC_TIMESTAMP() + INTERVAL 30 MINUTE)", 'isss', [$userId, $emailHash, $requesterHash, $tokenHash]);
-                if (!$saved) {
-                    $errors['form'] = 'Password recovery is unavailable. Send an account help request below.';
-                } else {
-                    $sent = true;
-                    if ($userId) {
-                        $url = PASSWORD_RESET_ORIGIN . '/auth/reset?token=' . rawurlencode($token);
-                        $delivered = recovery_send_mail($email, 'Reset your Econsave password', "Use this link within 30 minutes to choose a new password:\n\n" . $url . "\n\nIf you did not request this, you can ignore this email.");
-                        if (!$delivered) db_query('UPDATE password_reset_tokens SET used_at = UTC_TIMESTAMP() WHERE token_hash = ?', 's', [$tokenHash]);
-                    }
-                }
-            }
+            $error = recovery_request_link($email, 'customer');
+            if ($error) $errors['form'] = $error;
+            else $sent = true;
         }
     }
     header('Referrer-Policy: no-referrer');
@@ -105,26 +146,9 @@ function recovery_owner() {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verify();
         if ($available) {
-            $emailHash = hash('sha256', strtolower(OWNER_RECOVERY_EMAIL));
-            $requesterHash = hash('sha256', $_SERVER['REMOTE_ADDR'] ?? '');
-            $recent = db_query('SELECT COUNT(*) AS total FROM password_reset_tokens WHERE created_at > CURRENT_TIMESTAMP() - INTERVAL 1 HOUR AND (email_hash = ? OR requester_hash = ?)', 'ss', [$emailHash, $requesterHash]);
-            if ($recent === false) $errors['form'] = 'Recovery is temporarily unavailable.';
-            elseif ((int)$recent[0]['total'] >= 5) $errors['form'] = 'Too many requests. Wait an hour before trying again.';
-            else {
-                $owner = user_find(OWNER_ADMIN_ID);
-                $ownerId = $owner && $owner['role'] === 'admin' && $owner['status'] === 'active' ? OWNER_ADMIN_ID : null;
-                $token = bin2hex(random_bytes(32));
-                $hash = hash('sha256', $token);
-                $ok = $owner !== false && db_query("INSERT INTO password_reset_tokens (user_id, purpose, email_hash, requester_hash, token_hash, expires_at) VALUES (?, 'owner_admin', ?, ?, ?, UTC_TIMESTAMP() + INTERVAL 30 MINUTE)", 'isss', [$ownerId, $emailHash, $requesterHash, $hash]);
-                if (!$ok) $errors['form'] = 'Recovery is temporarily unavailable.';
-                else {
-                    $sent = true;
-                    if ($ownerId && !recovery_send_mail(OWNER_RECOVERY_EMAIL, 'Reset your Econsave owner password',
-                        "Use this link within 30 minutes:\n\n" . PASSWORD_RESET_ORIGIN . '/auth/reset?token=' . rawurlencode($token))) {
-                        db_query('UPDATE password_reset_tokens SET used_at = UTC_TIMESTAMP() WHERE token_hash = ?', 's', [$hash]);
-                    }
-                }
-            }
+            $error = recovery_request_link(OWNER_RECOVERY_EMAIL, 'owner_admin');
+            if ($error) $errors['form'] = $error;
+            else $sent = true;
         }
     }
     render('auth/owner_recovery', ['title' => 'Owner account recovery', 'available' => $available, 'sent' => $sent, 'errors' => $errors]);

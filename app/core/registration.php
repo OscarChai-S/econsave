@@ -64,10 +64,12 @@ function registration_send(&$state, $id, &$draft) {
     $recent = array_filter($state['requests'], function ($request) use ($id, $requester, $emailHash) {
         return $request['registration_id'] === $id || $request['requester_hash'] === $requester || $request['email_hash'] === $emailHash;
     });
-    foreach ($recent as $request) {
-        if ($request['registration_id'] === $id && $request['created_at'] > $now - 60) return 'Wait 60 seconds before requesting another verification email.';
-    }
     if (count($recent) >= 5) return 'Too many verification requests. Try again in one hour.';
+    foreach ($recent as $request) {
+        if (($request['registration_id'] === $id || $request['email_hash'] === $emailHash) && $request['created_at'] > $now - 60) {
+            return 'Wait 60 seconds before requesting another verification email.';
+        }
+    }
     $state['requests'][] = ['registration_id' => $id, 'requester_hash' => $requester, 'email_hash' => $emailHash, 'created_at' => $now];
     $token = bin2hex(random_bytes(32));
     $body = "Verify your email within 30 minutes to finish creating your Econsave account:\n\n"
