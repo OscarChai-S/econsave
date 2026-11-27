@@ -15,7 +15,10 @@ $homeLabel = $role === 'customer' ? 'Home' : panel_name($role);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#1f4d3a">
     <title><?= e($title ?? 'Econsave') ?></title>
+    <link rel="manifest" href="<?= e(BASE_URL) ?>/manifest.json">
+    <link rel="apple-touch-icon" sizes="180x180" href="<?= e(BASE_URL) ?>/assets/images/app-icon-180.png">
     <!-- Browser tab icon: put your file at public/assets/images/favicon.ico -->
     <link rel="icon" href="<?= BASE_URL ?>/assets/images/favicon.ico">
     <!-- Restore the colour-vision mode chosen in Settings before the page paints -->

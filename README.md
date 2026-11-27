@@ -18,6 +18,12 @@ Move **econsave** folder to `C:\xampp\htdocs\econsave`
 4. For a new database, import `econsave/database/setup/econsave.sql` **once**. Optionally import `econsave/database/seeds/demo_users.sql` afterward for test accounts.
 5. Open `http://localhost/econsave/` to view the website
 
+## Install Econsave as an app
+
+Open the storefront in Chrome or Edge and use the browser's install menu. In Safari on iPhone, choose **Share → Add to Home Screen** and enable **Open as Web App** if offered. In Safari on Mac, choose **File → Add to Dock**.
+
+For phone testing, serve `public/` at `/econsave/` on an HTTPS staging host reachable by the phone. Set `ECONSAVE_PUBLIC_URL` to that address for account emails. Verify that `/econsave/manifest.json` returns `200` with `application/json`. Shopping and checkout require a connection to the server. See the [PWA feasibility and verification notes](docs/pwa-feasibility.md).
+
 # Database files
 
 | Folder                            | Purpose                                          |
