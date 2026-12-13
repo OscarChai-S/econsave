@@ -1,5 +1,25 @@
 # Patch context must match observed text
 
+## Cart and Favorites tabs recurrence
+
+- Date: 2026-11-10.
+- Context: add shared Cart/Favorites navigation and record search/read obstacles.
+- Symptom: the multi-file patch reported missing old cart-heading markup.
+- Evidence: focused reads immediately showed the new partial, both page integrations, CSS, JavaScript count updater, and header mapping already present, while the incident updates were absent.
+- Impact: the failure report could not establish which hunks remained unapplied.
+- Recovery: preserved the observed implementation, patched the tests separately, and added missing incident notes in a separate patch.
+- Prevention: after this failure mode, inspect only affected symbols and apply missing hunks; do not replay the complete patch.
+
+## Deferred signup regression recurrence
+
+- Date: 2026-11-10.
+- Context: add a regression assertion that unconfirmed registrations create no user database row.
+- Symptom: a multi-file patch reported `Failed to find expected lines` in the acceptance harness.
+- Evidence: the requested harness edits were present immediately afterward, but the new external-mail incident file was absent.
+- Recovery: retained the observed harness changes, ran the regression to confirm the original failure, and applied only the missing incident file.
+- Prevention: inspect exact affected symbols and missing-file existence after a reported patch failure; do not assume atomic rollback or replay already-applied hunks.
+- A later multi-file documentation patch reported missing manual-guide context even though its four existing-file edits were present. The new incident file was absent and was added in a separate patch; the already-applied documentation changes were preserved.
+
 ## Delivery time removal logging recurrence
 
 - Date: 2026-11-10.
@@ -64,3 +84,12 @@
 - The output alone could not establish whether this was partial application or another writer. The shared checkout also contains concurrent work.
 - Recovery: retained the observed source changes and applied only the missing documentation updates with exact current context.
 - Prevention: after a failed multi-file patch, inspect only the affected hunks and file existence before retrying; do not assume that every target is unchanged or overwrite another writer's work.
+
+## Gmail recovery-documentation recurrence
+
+- Date: 2026-11-10.
+- Context: describe Gmail as an additional shared transport in the recovery setup guide.
+- Symptom: a patch could not find a sentence because it was part of a longer Markdown source line with a preceding sentence.
+- Impact: the documentation edit required a focused retry; source changes and passing checks were unaffected.
+- Recovery: inspected the exact matching line and verified the earlier hunks were absent, then reapplied using the entire observed line.
+- Prevention: preserve full source-line context when replacing prose; a sentence boundary is not necessarily a line boundary.

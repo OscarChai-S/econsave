@@ -2,7 +2,7 @@
     <div class="wrap console">
         <?php $panel = 'admin'; $here = 'categories'; require APP_PATH . '/views/partials/panel_nav.php'; ?>
         <div class="console-main">
-            <div class="console-head"><div><h1>Categories</h1><p class="sub">Each category is a bubble on the home page. Top and left are percentages (0 to 100) over your home image.</p></div></div>
+            <div class="console-head"><div><h1>Categories</h1><p class="sub">Each category appears on the home page. Top and left position its bubble on the shop map as percentages from 0 to 100.</p></div></div>
 
             <?php foreach (array_merge($categories, [['id' => 0, 'name' => '', 'icon' => '', 'blurb' => '', 'bubble_top' => 50, 'bubble_left' => 50]]) as $c): ?>
                 <form method="post" action="<?= BASE_URL ?>/admin/category_save" class="box cat-form" novalidate>

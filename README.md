@@ -46,10 +46,17 @@ Open these paths under `http://localhost/econsave`. The login route checks that 
 | `/` | `200` storefront |
 | `/auth/login` | `200` login form |
 | `/assets/css/style.css` and `/assets/js/main.js` | `200` CSS and JavaScript |
+| `/manifest.json` | `200` with `application/json` |
 | `/app/config/config.php` and `/scripts/check-reset-mail.php` | `404` for both |
 | `/storage/README.md`, `/storage/profile-photos/` and `/storage/gmail-config.json` | `404` for each |
 
 See [manual case T03](docs/manual-verification.md#t03--public-routing-keeps-application-files-private) for the private-path check and [customer feature setup](docs/customer-features.md) for email verification, product galleries, PDF confirmations, reviews and login blocking.
+
+## Install Econsave as an app
+
+Open the storefront in Chrome or Edge and use the browser's install menu. In Safari on iPhone, choose **Share → Add to Home Screen** and enable **Open as Web App** if offered. In Safari on Mac, choose **File → Add to Dock**.
+
+The XAMPP alias above is local to the development computer. For phone testing, serve `public/` at `/econsave/` on an HTTPS staging host reachable by the phone. Set `ECONSAVE_PUBLIC_URL` to that address for account emails. Shopping and checkout require a connection to the server.
 
 # Database files
 
@@ -97,7 +104,7 @@ Customer carts are saved to their account after every change and restored when t
 
 Run `node econsave/scripts/verify-cart-persistence.mjs` for isolated HTTP/database checks of saved carts, logout/login, account isolation, guest merging, existing sessions and checkout rollback.
 
-Use the heart on a product or cart item to add it to **Favorites**; a filled heart means it is already a favorite. Tap again to remove it. Open the heart in the navigation or cart to browse the same Favorites list and add products to the cart when ready. Favorites have no quantity and do not change cart quantities or reserve stock. Adding a favorite to the cart keeps it in Favorites. Unavailable products remain visible in Favorites and can still be removed.
+Open **Cart** with the cart icon in the header or **Favorites** with the heart icon. Both shortcuts stay visible on phones and show separate counts of distinct products. Use the heart on a product card to save it. A filled heart means the product is in Favorites. Tap it again to remove it. Saving a product leaves cart quantities and stock unchanged. Adding a favorite to the cart keeps it in Favorites. Unavailable products remain visible in Favorites and can still be removed.
 
 Apply `database/migrations/009_add_favorites.sql` before deploying Favorites to an existing database; it is safe to repeat. Customer favorites are saved to the account and restored across browsers. Guest favorites stay in their session and merge into their customer account on login. Logging out hides the account's favorites. Run `node econsave/scripts/verify-favorites.mjs` for isolated migration, HTTP, account-isolation and cart-independence checks.
 

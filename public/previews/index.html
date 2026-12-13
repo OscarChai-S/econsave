@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en-MY">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Econsave homepage — Design preview</title>
+    <link rel="icon" href="../assets/images/favicon.ico">
+    <link rel="stylesheet" href="shop/shop.css">
+    <link rel="stylesheet" href="home.css">
+    <script src="shop/catalog.js" defer></script>
+    <script src="home.js" defer></script>
+</head>
+<body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+        <div class="wrap top-inner home-header">
+            <a class="brand" href="index.html" aria-label="Econsave homepage" aria-current="page">
+                <img src="../assets/images/logo.png" alt="Econsave" width="164" height="39">
+            </a>
+            <a class="home-shop-link" href="shop/index.html">Shop groceries <span aria-hidden="true">→</span></a>
+            <form class="search" role="search" action="shop/index.html">
+                <button type="submit" aria-label="Search">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg>
+                </button>
+                <input type="search" name="q" aria-label="Search groceries" placeholder="Search groceries">
+            </form>
+        </div>
+    </header>
+
+    <main class="wrap home" id="main">
+        <section class="home-hero" aria-labelledby="home-title">
+            <div class="home-intro">
+                <h1 id="home-title">Your everyday groceries</h1>
+                <p>From fresh produce to cupboard essentials.</p>
+                <a class="primary" href="shop/index.html">Browse the shop <span aria-hidden="true">→</span></a>
+            </div>
+            <img src="fresh-groceries.webp" alt="" width="1280" height="853" fetchpriority="high">
+        </section>
+
+        <section class="home-section" aria-labelledby="category-title">
+            <h2 id="category-title">Shop by category</h2>
+            <nav class="category-grid" aria-labelledby="category-title">
+                <a href="shop/index.html?category=fresh-produce"><span class="photo" style="--photo-x: 50%; --photo-y: 0%" aria-hidden="true"></span><span>Fresh produce</span></a>
+                <a href="shop/index.html?category=meat-seafood"><span class="photo" style="--photo-x: 50%; --photo-y: 50%" aria-hidden="true"></span><span>Meat &amp; seafood</span></a>
+                <a href="shop/index.html?category=dairy-eggs"><span class="photo" style="--photo-x: 100%; --photo-y: 0%" aria-hidden="true"></span><span>Dairy &amp; eggs</span></a>
+                <a href="shop/index.html?category=bakery"><span class="photo" style="--photo-x: 0%; --photo-y: 50%" aria-hidden="true"></span><span>Bakery</span></a>
+                <a href="shop/index.html?category=drinks"><span class="photo" style="--photo-x: 0%; --photo-y: 100%" aria-hidden="true"></span><span>Drinks</span></a>
+                <a href="shop/index.html?category=household"><span class="photo" style="--photo-x: 50%; --photo-y: 100%" aria-hidden="true"></span><span>Household</span></a>
+            </nav>
+        </section>
+
+        <section class="home-section" aria-labelledby="arrivals-title">
+            <div class="home-section-head">
+                <h2 id="arrivals-title">New arrivals</h2>
+                <a href="shop/index.html">View all products <span aria-hidden="true">→</span></a>
+            </div>
+            <div class="products home-products" id="arrivals"></div>
+        </section>
+    </main>
+
+    <footer class="wrap footer">
+        <span>Design preview · Sample catalog</span>
+        <a href="../">Current homepage</a>
+    </footer>
+</body>
+</html>

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en-MY">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Shop groceries — Econsave design preview</title>
+    <link rel="icon" href="../../assets/images/favicon.ico">
+    <link rel="stylesheet" href="shop.css">
+    <script src="catalog.js" defer></script>
+    <script src="shop.js" defer></script>
+</head>
+<body>
+    <a class="skip" href="#products">Skip to products</a>
+    <header class="top">
+        <div class="wrap top-inner">
+            <a class="brand" href="../index.html" aria-label="Econsave homepage">
+                <img src="../../assets/images/logo.png" alt="Econsave" width="164" height="39">
+            </a>
+            <form class="search" role="search" id="search-form">
+                <button type="submit" aria-label="Search">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></svg>
+                </button>
+                <input type="search" id="search" aria-label="Search groceries" placeholder="Search groceries" autocomplete="off">
+            </form>
+            <button type="button" class="cart-button" id="open-cart" aria-label="Basket, 0 items">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l1 12H4L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg>
+                <span class="cart-label">Basket</span><span class="cart-count" id="cart-count">0</span>
+            </button>
+        </div>
+    </header>
+
+    <main class="wrap shop">
+        <h1>Shop groceries</h1>
+        <nav class="categories" aria-label="Grocery categories" id="categories"></nav>
+        <div class="toolbar">
+            <div class="result-context">
+                <p class="results" id="results" aria-live="polite"></p>
+                <div class="active-filters" id="active-filters"></div>
+            </div>
+            <button type="button" class="filter-button" id="open-filters">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h7m4 0h5M4 17h3m4 0h9"/><circle cx="13" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+                <span>Filter &amp; sort</span>
+            </button>
+        </div>
+        <section class="products" id="products" tabindex="-1" aria-label="Products"></section>
+    </main>
+
+    <footer class="wrap footer">
+        <span>Design preview · Sample catalog</span>
+        <a href="../../shop">Current shop</a>
+    </footer>
+
+    <dialog class="drawer" id="filters" aria-labelledby="filter-title">
+        <form class="drawer-body" id="filter-form">
+            <div class="drawer-head">
+                <h2 id="filter-title">Filter &amp; sort</h2>
+                <button class="icon-button" type="button" data-close aria-label="Close filters">×</button>
+            </div>
+            <div class="drawer-fields">
+                <label class="field">Sort by
+                    <select name="sort">
+                        <option value="">Featured</option>
+                        <option value="low">Price, low to high</option>
+                        <option value="high">Price, high to low</option>
+                        <option value="name">Name, A to Z</option>
+                    </select>
+                </label>
+                <fieldset>
+                    <legend>Price range (RM)</legend>
+                    <div class="price-fields">
+                        <label class="field">Minimum<input name="min" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00"></label>
+                        <label class="field">Maximum<input name="max" type="number" inputmode="decimal" min="0" step="0.01" placeholder="Any"></label>
+                    </div>
+                </fieldset>
+                <label class="check"><input type="checkbox" name="stock"> In stock only</label>
+            </div>
+            <div class="drawer-actions">
+                <button class="text-button" type="button" id="reset-filters">Reset</button>
+                <button class="primary" type="submit">Show products</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog class="drawer" id="basket" aria-labelledby="basket-title">
+        <div class="drawer-body">
+            <div class="drawer-head">
+                <h2 id="basket-title">Your basket</h2>
+                <button class="icon-button" type="button" data-close aria-label="Close basket">×</button>
+            </div>
+            <div class="basket-items" id="basket-items"></div>
+            <div class="basket-total" id="basket-total"></div>
+        </div>
+    </dialog>
+    <p class="sr-only" id="basket-status" role="status"></p>
+</body>
+</html>

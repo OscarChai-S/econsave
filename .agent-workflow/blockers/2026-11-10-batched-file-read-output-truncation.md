@@ -1,5 +1,42 @@
 # Batched file reads exceeded tool output limits
 
+## Cart and Favorites tabs implementation recurrence
+
+- Date: 2026-11-10.
+- Context: inspect cart and favorites state handlers, acceptance fixtures, and styles before adding shared page navigation.
+- Symptom: a combined excerpt read returned `Warning: truncated output (original token count: 4703)` with a 4,600-token allowance.
+- Impact: a small part of the existing JavaScript test was omitted.
+- Recovery: reread the affected mock and state assertions in focused slices, then use targeted patches.
+- Prevention: separate source reads from fixture reads and allow headroom for tool formatting.
+
+## Favorites placement preview recurrence
+
+- Date: 2026-11-10.
+- Context: read the visualization workflow before comparing favorites entry placements.
+- Symptom: the complete skill read returned `Warning: truncated output (original token count: 7845)` with a 6,500-token allowance.
+- Impact: the omitted composition and state instructions needed a focused follow-up read before authoring the preview.
+- Recovery: reread the omitted ranges separately, then read the shorter mockup guide with enough output space.
+- Prevention: budget for the entire reference length, or split long skill references into bounded ranges before relying on their instructions.
+
+## Mobile navigation alignment recurrence
+
+- Date: 2026-11-10.
+- Context: inspect the shared header, responsive CSS, design guidance, and previous browser incidents for a mobile alignment correction.
+- Symptom: combined reads returned `Warning: truncated output` with original token counts of 14,593 and 7,426.
+- Impact: omitted source and reference sections required smaller follow-up reads before relying on them.
+- Cause: complete skill references and growing incident histories were combined with source excerpts and inventories.
+- Recovery: keep references and incident histories separate from application reads; use small excerpts around the header and mobile navigation rules.
+- Prevention: cap returned source near 100 lines per read and inspect only the relevant heading or tail of an existing incident.
+
+## Signup mail configuration diagnosis recurrence
+
+- Date: 2026-11-10.
+- Context: inspect authentication, verification, existing mail incidents and acceptance coverage.
+- Symptom: combined reads returned `Warning: truncated output`, including original token counts of 26,605 and 8,031.
+- Impact: omitted source and diagnostic sections needed focused follow-up reads.
+- Recovery: use the short shared configuration probe to reproduce the exact failure, then inspect individual notes and symbol-centered harness excerpts.
+- Prevention: keep long manual guides and incident histories separate from source reads; return fewer than 100 source lines per batch when output size is uncertain.
+
 ## Delivery time removal recurrence
 
 - Date: 2026-11-10.

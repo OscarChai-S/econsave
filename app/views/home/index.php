@@ -1,38 +1,40 @@
-<section class="hero" id="home">
-    <div class="wrap">
-        <h1>Groceries that are good for you and the planet.</h1>
-        <p class="lead">Browse the whole Econsave shop in one place, or start from a category below.</p>
-        <p class="hero-actions">
-            <a class="btn" href="<?= BASE_URL ?>/shop">Shop everything</a>
-            <a class="btn btn-ghost" href="#categories">Browse by category</a>
-        </p>
+<section class="wrap home-hero" id="home" aria-labelledby="home-title">
+    <div class="home-intro">
+        <h1 id="home-title">Your everyday groceries</h1>
+        <p>From fresh produce to cupboard essentials.</p>
+        <a class="btn" href="<?= BASE_URL ?>/shop">Shop everything <span aria-hidden="true">→</span></a>
     </div>
+    <img src="<?= BASE_URL ?>/assets/images/fresh-groceries.webp" width="1280" height="853" alt="" fetchpriority="high">
 </section>
 
-<section class="explore" id="categories">
-    <div class="wrap">
+<?php if ($categories): ?>
+<section class="wrap explore" id="categories" aria-labelledby="categories-title">
+    <h2 id="categories-title">Shop by category</h2>
+    <?php require APP_PATH . '/views/partials/category_links.php'; ?>
+    <details class="category-map">
+        <summary>Shop map</summary>
         <div class="stage">
             <img class="stage-img" src="<?= BASE_URL ?>/assets/images/shop-placeholder.svg"
-                 alt="Illustration of the Econsave shop with category bubbles">
-
-            <?php foreach ($categories as $i => $c): ?>
+                 alt="" loading="lazy">
+            <?php foreach ($categories as $c): ?>
                 <a class="bubble"
                    href="<?= BASE_URL ?>/shop?category=<?= e(rawurlencode($c['slug'])) ?>"
-                   style="top: <?= (int)$c['top'] ?>%; left: <?= (int)$c['left'] ?>%; --i: <?= $i ?>;">
+                   style="top: <?= (int)$c['top'] ?>%; left: <?= (int)$c['left'] ?>%;">
                     <span class="bubble-icon" aria-hidden="true"><?= e($c['icon']) ?></span>
                     <span class="bubble-label"><?= e($c['name']) ?></span>
                 </a>
             <?php endforeach; ?>
         </div>
-    </div>
+    </details>
 </section>
+<?php endif; ?>
 
 <?php if ($arrivals): ?>
 <section class="section arrivals">
     <div class="wrap">
         <div class="section-head">
             <h2>New arrivals</h2>
-            <a class="link-btn" href="<?= BASE_URL ?>/shop">See everything ›</a>
+            <a class="link-btn" href="<?= BASE_URL ?>/shop">View all products <span aria-hidden="true">→</span></a>
         </div>
         <div class="product-grid">
             <?php foreach ($arrivals as $p): require APP_PATH . '/views/partials/product_card.php'; endforeach; ?>

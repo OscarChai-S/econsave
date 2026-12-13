@@ -3,7 +3,7 @@ function favorites_index() {
     require_shopping_access();
     $products = favorites_details();
     if ($products === false) db_fail();
-    render('favorites/index', ['title' => 'Favorites', 'products' => $products]);
+    render('favorites/index', ['title' => 'Favorites', 'products' => $products, 'categories' => category_all()]);
 }
 
 function favorites_update() {

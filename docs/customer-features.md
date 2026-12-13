@@ -64,7 +64,9 @@ Customer cart rows are unique by customer/product. Guest quantities merge by add
 
 Checkout locks products in ID order and rechecks current price, live status, stock and total before taking stock and saving item snapshots. A concurrent change returns a review-cart error instead of charging a stale price.
 
-Favorites are unique per customer/product. Heart controls appear only inside product cards. Cart and Favorites share navigation tabs below their page titles, **Your cart** and **Your favorites**, including counts that update after cart or favorite changes. Customers and guests can open Favorites directly from an empty or populated cart. The main header keeps Cart selected for both views, and the account's My Favorites link remains available. AJAX updates and add-to-cart controls remain available on `/favorites`. Archived products stay recognizable in Favorites with an unavailable state. Customer ownership and privileged-role restrictions remain enforced by the original server handlers.
+Guests and customers can open **Cart** (`/cart`) and **Favorites** (`/favorites`) directly from the header. The cart and heart icons have screen-reader labels and stay visible when the mobile menu is closed. Each icon shows its own count of distinct products and highlights its own page. Checkout keeps Cart selected. The account's My Favorites link remains available.
+
+Hearts on product cards add and remove favorites. Each product can appear in Favorites once per customer. Adding a favorite to the cart leaves it saved. Both counts update without a page reload when JavaScript is enabled. Archived products stay recognizable in Favorites with an unavailable state. The same customer ownership and role restrictions apply to both pages.
 
 ## Product photos
 

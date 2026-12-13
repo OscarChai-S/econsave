@@ -4,8 +4,9 @@ $role = $currentUser['role'] ?? 'customer';
 $isShop = $view === 'shop/index';
 $navPage = explode('/', $view)[0];
 if (in_array($navPage, ['product', 'category'], true)) $navPage = 'shop';
-if ($view === 'order/checkout' || $navPage === 'favorites') $navPage = 'cart';
+if ($view === 'order/checkout') $navPage = 'cart';
 $cartCount = cart_count();
+$favoriteCount = count(favorites_raw());
 $shoppingAllowed = can_buy($role);
 $homePath = role_home($role);
 $homeLabel = $role === 'customer' ? 'Home' : panel_name($role);
@@ -15,16 +16,30 @@ $homeLabel = $role === 'customer' ? 'Home' : panel_name($role);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#3c785f">
+    <style media="(prefers-reduced-motion: no-preference)">@view-transition { navigation: auto; }</style>
     <title><?= e($title ?? 'Econsave') ?></title>
+    <link rel="manifest" href="<?= e(BASE_URL) ?>/manifest.json">
+    <link rel="apple-touch-icon" sizes="180x180" href="<?= e(BASE_URL) ?>/assets/images/app-icon-180.png">
     <!-- Browser tab icon: put your file at public/assets/images/favicon.ico -->
     <link rel="icon" href="<?= BASE_URL ?>/assets/images/favicon.ico">
     <!-- Restore the colour-vision mode chosen in Settings before the page paints -->
     <script>try{var m=localStorage.getItem('econsave_cb');if(m&&m!=='default')document.documentElement.setAttribute('data-cb',m);}catch(e){}</script>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="<?= BASE_URL ?>/assets/css/style.css?v=<?= filemtime(dirname(APP_PATH) . '/public/assets/css/style.css') ?>">
-    <noscript><style>.gear{display:none}.menu-panel{position:static;visibility:visible;opacity:1;transform:none}@media(max-width:860px){.nav-toggle{display:none}.nav{display:flex;position:static;flex-basis:100%;padding:16px 0;gap:8px}.user-menu{flex-basis:100%;max-width:none}.menu-panel{width:100%}}</style></noscript>
+    <noscript><style>
+        .site-header { position: static; }
+        .bar { flex-wrap: wrap; }
+        .gear, .nav-toggle { display: none; }
+        .bar .user-menu { grid-column: 1 / -1; flex-basis: 100%; max-width: none; order: 4; }
+        .menu-panel { position: static; visibility: visible; opacity: 1; transform: none; width: 100%; }
+        .menu-panel, .menu-links { display: flex; flex-wrap: wrap; align-items: center; }
+        .menu-head { display: none; }
+        .menu-foot { margin-left: auto; padding: 8px; border: 0; }
+        @media (max-width: 860px) {
+            .nav { grid-column: 1 / -1; margin: 0; }
+            .nav-links { display: flex; position: static; padding: 0; box-shadow: none; margin-right: auto; }
+        }
+    </style></noscript>
 </head>
 <body data-role="<?= e($role) ?>">
 <a class="skip" href="#main">Skip to content</a>
@@ -47,17 +62,31 @@ $homeLabel = $role === 'customer' ? 'Home' : panel_name($role);
         </form>
         <?php endif; ?>
         <?php if ($role !== 'admin'): ?>
-        <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav">☰</button>
+        <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="nav-links">☰</button>
         <nav class="nav" id="nav" aria-label="Main navigation">
-            <a href="<?= BASE_URL . e($homePath) ?>" <?= $role === 'customer' ? 'data-home-section="home"' : '' ?> <?= $view === 'home/index' && $role === 'customer' || $view === $role . '/dashboard' ? 'aria-current="page"' : '' ?>><span class="nav-selection" aria-hidden="true"></span><?= e($homeLabel) ?></a>
-            <?php if ($shoppingAllowed): ?>
-            <a href="<?= BASE_URL ?>/shop" <?= $navPage === 'shop' ? 'aria-current="page"' : '' ?>><span class="nav-selection" aria-hidden="true"></span>Shop</a>
-            <a class="cart-link" href="<?= BASE_URL ?>/cart" <?= $navPage === 'cart' ? 'aria-current="page"' : '' ?>><span class="nav-selection" aria-hidden="true"></span>Cart<span class="badge" data-cart-count aria-label="<?= $cartCount ?> <?= $cartCount === 1 ? 'item' : 'items' ?>" <?= $cartCount === 0 ? 'hidden' : '' ?>><?= $cartCount > 99 ? '99+' : $cartCount ?></span></a>
-            <?php endif; ?>
-            <?php if ($currentUser && can_sell($role)): ?>
+            <div class="nav-links" id="nav-links">
+                <a href="<?= BASE_URL . e($homePath) ?>" <?= $role === 'customer' ? 'data-home-section="home"' : '' ?> <?= $view === 'home/index' && $role === 'customer' || $view === $role . '/dashboard' ? 'aria-current="page"' : '' ?>><span class="nav-selection" aria-hidden="true"></span><?= e($homeLabel) ?></a>
+                <?php if ($shoppingAllowed): ?>
+                <a href="<?= BASE_URL ?>/shop" <?= $navPage === 'shop' ? 'aria-current="page"' : '' ?>><span class="nav-selection" aria-hidden="true"></span>Shop</a>
+                <?php endif; ?>
+                <?php if ($currentUser && can_sell($role)): ?>
                 <a href="<?= BASE_URL ?>/sell" <?= $navPage === 'sell' ? 'aria-current="page"' : '' ?>><span class="nav-selection" aria-hidden="true"></span>Sell</a>
+                <?php endif; ?>
+            </div>
+            <?php if ($shoppingAllowed): ?>
+            <a class="cart-link" href="<?= BASE_URL ?>/cart" <?= $navPage === 'cart' ? 'aria-current="page"' : '' ?>>
+                <?= cart_icon() ?>
+                <span class="sr">Cart</span>
+                <span class="badge" data-cart-count aria-label="<?= $cartCount ?> <?= $cartCount === 1 ? 'item' : 'items' ?>" <?= $cartCount === 0 ? 'hidden' : '' ?>><?= $cartCount > 99 ? '99+' : $cartCount ?></span>
+                <span class="nav-selection" aria-hidden="true"></span>
+            </a>
+            <a class="favorites-link" href="<?= BASE_URL ?>/favorites" <?= $navPage === 'favorites' ? 'aria-current="page"' : '' ?>>
+                <?= heart_icon() ?>
+                <span class="sr">Favorites</span>
+                <span class="badge" data-favorites-badge aria-label="<?= $favoriteCount ?> <?= $favoriteCount === 1 ? 'favorite' : 'favorites' ?>" <?= $favoriteCount === 0 ? 'hidden' : '' ?>><?= $favoriteCount > 99 ? '99+' : $favoriteCount ?></span>
+                <span class="nav-selection" aria-hidden="true"></span>
+            </a>
             <?php endif; ?>
-
         </nav>
         <?php endif; ?>
             <div class="user-menu<?= $currentUser ? ' has-account' : '' ?>">

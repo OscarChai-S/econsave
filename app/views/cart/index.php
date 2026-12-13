@@ -1,16 +1,19 @@
 <section class="page-head">
     <div class="wrap">
         <h1>Your cart</h1>
-        <?php require APP_PATH . '/views/partials/shopping_tabs.php'; ?>
-        <p class="lead" data-cart-description><?= $cart['items'] ? count($cart['items']) . ' item' . (count($cart['items']) === 1 ? '' : 's') . ' in your cart.' : 'Nothing here yet.' ?></p>
+        <p class="lead" data-cart-description><?= $cart['items'] ? count($cart['items']) . ' item' . (count($cart['items']) === 1 ? '' : 's') . ' in your cart.' : '' ?></p>
     </div>
 </section>
 
 <section class="section">
     <div class="wrap">
-        <div class="box empty-box" data-cart-empty <?= $cart['items'] ? 'hidden' : '' ?>>
-            <p>Your cart is empty. Pick a category to start shopping.</p>
-            <a class="btn" href="<?= BASE_URL ?>/#categories">Start shopping</a>
+        <div class="shopping-empty" data-cart-empty <?= $cart['items'] ? 'hidden' : '' ?>>
+            <div>
+                <h2>Your cart is empty</h2>
+                <p>Choose a category or browse the whole shop.</p>
+                <a class="btn" href="<?= BASE_URL ?>/shop">Start shopping <span aria-hidden="true">→</span></a>
+            </div>
+            <?php require APP_PATH . '/views/partials/category_links.php'; ?>
         </div>
     <?php if ($cart['items']): ?>
         <div class="layout-2" data-cart-content>

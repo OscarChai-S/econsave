@@ -1,5 +1,15 @@
 # Read-only browser evaluation does not expose every browser global
 
+## Recurrence: mobile navigation alignment verification
+
+- Date: 2026-11-10.
+- Context: measure navigation padding and minimum link height in the responsive storefront.
+- Exact error: `TypeError: parseFloat is not a function`.
+- Impact: the numeric assertion failed inside the restricted evaluation scope; navigation and screenshot inspection still worked.
+- Cause: numeric conversion helpers are unavailable in the read-only browser scope.
+- Recovery: return raw computed-style strings and link rectangles, then parse and assert in the outer JavaScript session. This reproduced zero left padding against 14 pixels of effective right padding and link heights below 44 pixels.
+- Prevention: keep browser evaluations limited to collecting DOM evidence and perform arithmetic in the outer session.
+
 ## Recurrence: native validation message inspection
 
 - Date: 2026-11-10.

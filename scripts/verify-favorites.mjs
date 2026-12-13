@@ -60,6 +60,18 @@ function check(condition, label) {
     console.log(`PASS ${label}`);
 }
 
+function shoppingLinks(html, current) {
+    const nav = html.match(/<nav [^>]*aria-label="Main navigation"[^>]*>[\s\S]*?<\/nav>/)?.[0] || '';
+    const links = nav.match(/<a [^>]*>[\s\S]*?<\/a>/g) || [];
+    const cart = links.find(link => link.includes('href="' + base + '/cart"'));
+    const favorites = links.find(link => link.includes('href="' + base + '/favorites"'));
+    return cart?.includes('class="cart-icon"') && cart.includes('<span class="sr">Cart</span>') && cart.includes('data-cart-count')
+        && favorites?.includes('class="heart-icon"') && favorites.includes('<span class="sr">Favorites</span>') && favorites.includes('data-favorites-badge')
+        && cart.includes('aria-current="page"') === (current === 'cart')
+        && favorites.includes('aria-current="page"') === (current === 'favorites')
+        && !html.includes('data-shopping-tab');
+}
+
 class Client {
     cookie = '';
     csrf = '';
@@ -134,7 +146,7 @@ async function verifyHeartRequests() {
             querySelectorAll(selector) {
                 if (selector === '[data-favorite-form]') return forms;
                 if (selector === '[data-favorite-button]') return buttons;
-                if (selector === '[data-favorites-tab-count]') return [favoriteBadge];
+                if (selector === '[data-favorites-badge]') return [favoriteBadge];
                 return [];
             },
             querySelector() { return null; },
@@ -262,17 +274,19 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
         await delay(100);
     }
     assert.ok(ready, serverOutput);
-    check((await first.request('/favorites')).text.includes('No favorites yet'),
-        'guests can open the empty Favorites page');
+    const emptyFavoritesPage = (await first.request('/favorites')).text;
+    check(emptyFavoritesPage.includes('No favorites yet') && shoppingLinks(emptyFavoritesPage, 'favorites')
+        && emptyFavoritesPage.includes('data-favorites-badge aria-label="0 favorites" hidden'),
+        'empty Favorites selects its own heart link and hides the zero count');
     const emptyCartPage = (await first.request('/cart')).text;
-    check(emptyCartPage.includes('aria-label="Cart and favorites"')
-        && /data-shopping-tab="cart"\s+aria-current="page"/.test(emptyCartPage)
-        && emptyCartPage.includes('href="' + base + '/favorites"')
+    check(shoppingLinks(emptyCartPage, 'cart') && emptyCartPage.includes('data-cart-count aria-label="0 items" hidden')
         && emptyCartPage.includes('<h1>Your cart</h1>') && !emptyCartPage.includes('Your shopping'),
-        'empty guest carts expose Favorites through the active Cart and Favorites navigation');
+        'the empty Cart page selects the cart icon and links directly to Favorites');
+    check(shoppingLinks((await first.request('/')).text) && shoppingLinks((await first.request('/shop')).text),
+        'Home and Shop offer separate Cart and Favorites links with neither selected');
     const productPage = await first.request('/product/detail/' + productId);
-    check(!productPage.text.split('related-title')[0].includes('data-favorite-button'),
-        'product detail and header do not show favorite controls outside product cards');
+    check(shoppingLinks(productPage.text) && !productPage.text.split('related-title')[0].includes('data-favorite-button'),
+        'product details include both links and keep favorite toggles on product cards');
     check((await first.favorite(productId)).favorites.includes(productId),
         'a guest can favorite a product without a quantity');
     check((await first.favorite(productId)).favorites.filter(id => id === productId).length === 1,
@@ -283,13 +297,12 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     const guestPage = (await first.request('/favorites')).text;
     check(guestPage.includes('aria-label="Remove Favorite fixture from favorites"')
         && guestPage.includes('aria-pressed="true"') && guestPage.includes('data-cart-add')
-        && guestPage.includes('class="heart-icon"') && !guestPage.includes('data-favorite-label')
-        && !guestPage.includes('class="favorites-link"'),
-    'favorites render accessible product-card hearts without Save labels or a header shortcut');
-    check(/data-shopping-tab="favorites"\s+aria-current="page"/.test(guestPage)
-        && guestPage.includes('data-favorites-tab-count aria-label="1 favorite"')
+        && guestPage.split('<main')[1].includes('class="heart-icon"') && !guestPage.includes('data-favorite-label'),
+    'favorites render accessible product-card hearts separately from the header link');
+    check(shoppingLinks(guestPage, 'favorites')
+        && guestPage.includes('data-favorites-badge aria-label="1 favorite"')
         && guestPage.includes('data-favorites-heading>Your favorites</h1>'),
-        'Favorites displays its own page title, selected tab and saved item count');
+        'Favorites displays its own page title, selected heart link and saved item count');
     check((await new Client().request('/favorites')).text.includes('No favorites yet'),
         'guest sessions have separate favorites');
     const denied = await first.request('/favorites/update', { csrf: 'invalid', id: String(productId), favorite: '0' }, true);
@@ -342,10 +355,10 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
         'adding a favorite to the cart keeps it in Favorites');
     const cartPage = (await first.request('/cart')).text;
     check(!cartPage.includes('data-favorite-button') && !cartPage.includes('data-favorite-form')
-        && cartPage.includes('data-cart-form') && cartPage.includes('data-shopping-tab="favorites"')
-        && cartPage.includes('data-favorites-tab-count aria-label="2 favorites"')
+        && cartPage.includes('data-cart-form') && shoppingLinks(cartPage, 'cart')
+        && cartPage.includes('data-favorites-badge aria-label="2 favorites"')
         && cartPage.includes('data-cart-count aria-label="1 item"'),
-    'cart keeps quantity controls and exposes Favorites with separate accurate tab counts');
+    'the customer cart keeps quantity controls and accurate separate header counts');
     await first.favorite(productId, '0');
     const unfavoriteCart = await first.cart();
     check(unfavoriteCart.count === 1 && unfavoriteCart.items[0].qty === 2 && favoritesInDatabase().length === 1,
@@ -373,6 +386,7 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
         line: '123 Verification Street', city: 'Kuala Lumpur', postcode: '50000',
     });
     const checkout = await first.request('/order/checkout');
+    check(shoppingLinks(checkout.text, 'cart'), 'checkout selects Cart and keeps Favorites accessible');
     const addressId = checkout.text.match(/name="address_id" value="(\d+)"/)?.[1];
     const delivery = checkout.text.match(/id="co_date" name="date" value="([^"]+)"/);
     const reviewToken = checkout.text.match(/name="review_token" value="([a-f0-9]{64})"/)?.[1];
@@ -389,9 +403,11 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
         'an invalidated account list cannot merge into another account');
     await first.request('/auth/logout');
     await first.login('staff_favorites');
+    const staffShop = (await first.request('/shop')).text;
     check((await first.request('/favorites')).status === 403
         && (await first.request('/favorites/update', { id: String(productId), favorite: '1' }, true)).status === 403
-        && !(await first.request('/shop')).text.includes('data-favorite-button'),
+        && !staffShop.includes('data-favorite-button') && !staffShop.includes('class="favorites-link"')
+        && !staffShop.includes('class="cart-link"'),
     'non-shopping roles cannot view or change customer favorites');
     check(!/Fatal error|Warning:|Parse error|Deprecated:/.test(serverOutput),
         'favorites flows produce no unexpected PHP errors');
