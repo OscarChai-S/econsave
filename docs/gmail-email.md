@@ -51,7 +51,7 @@ To send a harmless probe, add an email address you control:
 C:\xampp\php\php.exe scripts/check-reset-mail.php controlled-recipient@example.com
 ```
 
-The probe creates no account or reset token. SMTP acceptance means Gmail accepted the message for processing; confirm receipt in the receiving inbox and Spam folder separately. Then submit a new signup, open its verification link and confirm it. A database user should appear only after successful confirmation.
+The probe creates no account or reset token. After Gmail accepts a message for processing, check the controlled inbox and Spam folder for receipt. Submit a new signup using the controlled address and verify that the customer account appears only after confirming the received link. Request a password reset for that account, complete it using the received link, sign in with the new password and verify that the reset link cannot be reused. If the canonical URL uses `localhost`, open the links on the XAMPP host.
 
 If the probe fails, check the sending address, App Password and whether an explicit environment override selects another mode. If the Google account password changes, generate a replacement App Password. Check that outbound port 587 is reachable and that PHP's certificate trust store is configured. Transport logs contain a generic failure with numeric cURL/SMTP codes and omit credentials and recipient addresses.
 
@@ -66,6 +66,12 @@ node scripts/verify-basic-modules.mjs
 ```
 
 On November 10, 2026, these suites passed 15 Gmail checks, 103 customer-feature checks and 255 basic/account checks. Gmail checks use synthetic credentials and a loopback server with verified TLS; account suites use disposable databases and private capture or loopback SMTP. Coverage includes missing credentials, setup-file loading, encrypted submission, untrusted certificate rejection, authentication/message rejection, and failure without a database account. These checks send no external email and do not establish real Gmail inbox receipt.
+
+## Issue #10 verification
+
+On November 24, 2026, the active XAMPP web runtime loaded the private Gmail settings and passed application configuration checks. An authentication-only PHP check using the same settings and certificate-verified STARTTLS received Gmail SMTP `235`. The check used no recipient and submitted no message. The November 10, 2026 SMTP `535` was a historical authentication failure.
+
+The same day, all 15 Gmail transport checks, 103 customer-feature checks and 255 basic/account checks passed in an isolated snapshot, including account creation after signup confirmation and rejection of a reused password reset link. Real signup and password reset inbox receipt still require an authorized controlled mailbox.
 
 ## Provider references
 

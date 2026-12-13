@@ -10,6 +10,7 @@
         <form method="post" action="<?= BASE_URL ?>/order/checkout" class="layout-2" novalidate>
             <input type="hidden" name="csrf" value="<?= $csrf ?>">
             <input type="hidden" name="address_id" value="<?= (int)$address['id'] ?>">
+            <input type="hidden" name="review_token" value="<?= e($reviewToken) ?>">
 
             <div class="form-card">
                 <?php if (!empty($errors['form'])): ?><div class="alert alert-error" role="alert"><?= e($errors['form']) ?></div><?php endif; ?>

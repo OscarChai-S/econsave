@@ -1,5 +1,15 @@
 # Binding an existing browser tab requires a browser ID
 
+## Recurrence: mobile navigation alignment
+
+- Date: 2026-11-10.
+- Context: bind the storefront tab from a browser comment before checking mobile alignment.
+- Exact error: `getTab({ url }) requires an explicit browser.`
+- Impact: initial binding failed before any page inspection or mutation.
+- Recovery: refresh browser inventory and bind the existing tab with its explicit tab and browser IDs.
+- Result: the storefront became available for responsive checks.
+- Prevention: consult this incident before binding an existing tab and always supply the browser option.
+
 ## Recurrence: authentication interface cleanup
 
 - Date: 2026-11-10.

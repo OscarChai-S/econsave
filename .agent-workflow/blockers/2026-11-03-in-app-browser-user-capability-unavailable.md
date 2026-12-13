@@ -22,3 +22,14 @@
 - Recovery: inspected the actual header, shop filters, home categories, product cards, product detail, cart, favorites template, and shared styles. This supplies enough implementation context for placement ideas without claiming a live visual review.
 - Prevention: treat ambient browser context as a hint, not proof that a matching provider is available. For a task requiring screenshots, refresh the provider inventory and bind a reported identity; for source-grounded brainstorming, continue with templates and styles.
 - Follow-up recovery: during card-label implementation, `cua.getState()` exposed the in-app browser under numeric ID `3`. Binding with that reported identity succeeded. The ambient tab had since navigated elsewhere, so a separate hidden shop preview was used for verification. Prefer inventory IDs over assuming `iab` is a bindable provider name.
+
+## Recurrence: browser identities changed before card-only verification
+
+- Date: 2026-11-10.
+- Context: visually verify reverting Save/Saved labels and retaining hearts only inside product cards.
+- Intended action: open a hidden shop preview using the previously observed in-app browser ID.
+- Exact error: `Capability is not available: visibility`.
+- Evidence and cause: a fresh browser inventory showed that ID `3` now referred to Chrome, while the in-app browser was ID `2`. The old numeric ID no longer identified the same provider.
+- Impact: the first preview creation failed before opening the target page.
+- Recovery: used `cua.listBrowsers()` to resolve the current in-app browser and opened the same hidden preview successfully through its reported ID.
+- Prevention: after an integration restart or a capability mismatch, refresh the lightweight browser inventory once before reusing numeric provider identities. Do not assume they remain stable across runtime changes.

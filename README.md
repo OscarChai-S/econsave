@@ -1,44 +1,78 @@
 ## Last Commited, 10 Nov 2026, 08:15 AM
 
-# Requirements
+# XAMPP quick start (Windows)
 
-For customer email verification, product galleries, PDF confirmations, reviews and login blocking, see [customer feature setup](econsave/docs/customer-features.md). Existing databases use the additive migration-011 upgrade script; do not reimport the setup snapshot. For real inbox delivery, follow [Gmail setup](docs/gmail-email.md) and enter the sending address and Google App Password through the local helper. The selected Gmail transport needs these private credentials before it can send.
+## Configure Apache
 
-- Download **XAMPP**
+1. Install XAMPP for Windows. These steps assume XAMPP is at `C:\xampp`. Clone or extract the repository to `C:\Dev\econsave` or another directory outside Apache's web roots, including `C:\xampp\htdocs`. The repository root contains `app/`, `database/`, `scripts/`, `storage/` and `public/`.
+2. Open `C:\xampp\apache\conf\httpd.conf`. Enable `mod_rewrite` by removing the leading `#` from the following line if it is commented out.
 
-# Environment
+   ```apache
+   LoadModule rewrite_module modules/mod_rewrite.so
+   ```
 
-Move **econsave** folder to `C:\xampp\htdocs\econsave`
+3. Reuse an existing `/econsave` mapping if it points only to your checkout's `public/` directory and passes the verification below. Otherwise, replace that mapping or add this block at the end of `httpd.conf` for a new setup. Substitute your checkout path in both places, using forward slashes and keeping the `/public` suffix.
 
-# How to use
+   ```apache
+   Alias "/econsave" "C:/Dev/econsave/public"
 
-1. Open XAMPP Control Panel
-2. Start **Apache** & **MySQL**
-3. Open `http://localhost/phpmyadmin`
-4. For a new database, import `econsave/database/setup/econsave.sql` **once**. Optionally import `econsave/database/seeds/demo_users.sql` afterward for test accounts.
-5. Open `http://localhost/econsave/` to view the website
+   <Directory "C:/Dev/econsave/public">
+       Options FollowSymLinks
+       AllowOverride FileInfo AuthConfig Options=Indexes
+       Require local
+       DirectoryIndex index.php
+   </Directory>
+   ```
+
+   The alias exposes only `public/` to local requests and leaves XAMPP's global `DocumentRoot` in place for its own pages. Keep any old copy of the repository outside `htdocs` as well. Apache uses `public/.htaccess` to send paths such as `/econsave/auth/login` to `public/index.php?url=auth/login` and serves existing files such as CSS directly. The override permissions also enable the restrictions in `public/uploads/products/.htaccess`.
+
+4. Check the configuration in PowerShell. After `Syntax OK`, start or restart **Apache** in the XAMPP Control Panel and start **MySQL**.
+
+   ```powershell
+   & 'C:\xampp\apache\bin\httpd.exe' -t
+   ```
+
+## Set up the database and mail
+
+1. Open `http://localhost/phpmyadmin`. For a fresh database, use the Import tab to import `database/setup/econsave.sql` from the checkout once. The file creates `econsave_db` and includes migrations `001`–`012`. Optionally import `database/seeds/demo_users.sql` afterward for demo accounts. For an existing database, follow the [database upgrade instructions](database/README.md) and apply only the missing updates.
+2. To send signup verification and password recovery emails through Gmail, follow [Gmail setup](docs/gmail-email.md). The helper saves the sending address and App Password in the Git-ignored `storage/gmail-config.json`. Keep that file and any `storage/local-config.php` in private `storage/`, outside `public/`, with access restricted to the operator and PHP runtime.
+
+## Verify the setup
+
+Open these paths under `http://localhost/econsave`. The login route checks that the front controller works, and the CSS and JavaScript should load as static files.
+
+| Path | Expected result |
+| --- | --- |
+| `/` | `200` storefront |
+| `/auth/login` | `200` login form |
+| `/assets/css/style.css` and `/assets/js/main.js` | `200` CSS and JavaScript |
+| `/manifest.json` | `200` with `application/json` |
+| `/app/config/config.php` and `/scripts/check-reset-mail.php` | `404` for both |
+| `/storage/README.md`, `/storage/profile-photos/` and `/storage/gmail-config.json` | `404` for each |
+
+See [manual case T03](docs/manual-verification.md#t03--public-routing-keeps-application-files-private) for the private-path check and [customer feature setup](docs/customer-features.md) for email verification, product galleries, PDF confirmations, reviews and login blocking.
 
 ## Install Econsave as an app
 
 Open the storefront in Chrome or Edge and use the browser's install menu. In Safari on iPhone, choose **Share → Add to Home Screen** and enable **Open as Web App** if offered. In Safari on Mac, choose **File → Add to Dock**.
 
-For phone testing, serve `public/` at `/econsave/` on an HTTPS staging host reachable by the phone. Set `ECONSAVE_PUBLIC_URL` to that address for account emails. Verify that `/econsave/manifest.json` returns `200` with `application/json`. Shopping and checkout require a connection to the server. See the [PWA feasibility and verification notes](docs/pwa-feasibility.md).
+The XAMPP alias above is local to the development computer. For phone testing, serve `public/` at `/econsave/` on an HTTPS staging host reachable by the phone. Set `ECONSAVE_PUBLIC_URL` to that address for account emails. Verify that `/econsave/manifest.json` returns `200` with `application/json`. Shopping and checkout require a connection to the server. See the [PWA feasibility and verification notes](docs/pwa-feasibility.md).
 
 # Database files
 
 | Folder                            | Purpose                                          |
 | --------------------------------- | ------------------------------------------------ |
-| `econsave/database/setup/`      | Complete database setup for a fresh installation |
-| `econsave/database/seeds/`      | Optional demo accounts and test data             |
-| `econsave/database/migrations/` | Numbered updates for existing databases          |
+| `database/setup/`      | Complete database setup for a fresh installation |
+| `database/seeds/`      | Optional demo accounts and test data             |
+| `database/migrations/` | Numbered updates for existing databases          |
 
 If you already have a database, use only the migrations it needs. The current setup file already includes migrations `001` through `012`; do not import them after a fresh setup.
 
-See the [database instructions](econsave/database/README.md) for migration prerequisites and future updates.
+See the [database instructions](database/README.md) for migration prerequisites and future updates.
 
 See the [Section 4.3 checklist and verification](econsave/docs/basic-modules.md) for the implemented basic modules and the reproducible local acceptance command.
 
-Use the [detailed manual verification cases](econsave/docs/manual-verification.md) to review installation, profile photos, member administration, password recovery and the product/cart/order flows. The guide includes prerequisites, expected results and a results log.
+Use the [detailed manual verification cases](docs/manual-verification.md) to review installation, profile photos, member administration, password recovery and the product/cart/order flows. The guide includes prerequisites, expected results and a results log.
 
 # Storefront and account recovery
 
@@ -60,7 +94,7 @@ After registering, open **My account → Profile photo** to upload, replace or r
 
 Administrators can search/filter **Admin console → Users**, then select a name or **Details** to see contact information, account status, saved delivery addresses and recent orders. The assignment's Member role is named **Customer** in this application. Vendor and staff roles retain their existing access.
 
-The document root must point to `econsave/public`, with `/econsave` routed to `public/index.php?url=...` for non-file paths. Moving the whole application into `htdocs` without this mapping is insufficient and exposes private application directories. Database connection defaults remain XAMPP-compatible; deployments and isolated checks can override `ECONSAVE_DB_HOST`, `ECONSAVE_DB_NAME`, `ECONSAVE_DB_USER` and `ECONSAVE_DB_PASS`.
+Database connection defaults are compatible with the XAMPP quick start. Deployments and isolated checks can override `ECONSAVE_DB_HOST`, `ECONSAVE_DB_NAME`, `ECONSAVE_DB_USER` and `ECONSAVE_DB_PASS`.
 
 Keep the stylesheet's `@charset "UTF-8";` declaration first and use CSS Unicode escapes for generated icons. Run `node econsave/scripts/verify-stylesheet-encoding.mjs` to check arrows, checkmarks and warnings under both UTF-8 and Windows-1252 decoding. For a browser reproduction, run the same command with `--serve` and open the printed loopback URL; its page deliberately uses Windows-1252 while loading the real stylesheet.
 

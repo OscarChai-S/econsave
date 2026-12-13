@@ -44,16 +44,17 @@ function registration_find($id) {
     });
 }
 
-function registration_find_for_login($identifier) {
-    if (!is_file(REGISTRATION_STORAGE . '/pending.json')) return null;
+function registration_login_candidates($identifier) {
+    if (!is_file(REGISTRATION_STORAGE . '/pending.json')) return [];
     return registration_store(function (&$state) use ($identifier) {
-        foreach (array_reverse($state['drafts'], true) as $id => $draft) {
+        $matches = [];
+        foreach ($state['drafts'] as $id => $draft) {
             if ($draft['username'] === $identifier || $draft['email'] === $identifier) {
-                return $draft + ['registration_id' => $id];
+                $matches[] = ['registration_id' => $id, 'password_hash' => $draft['password_hash']];
             }
         }
-        return null;
-    });
+        return $matches;
+    }) ?: [];
 }
 
 function registration_send(&$state, $id, &$draft) {

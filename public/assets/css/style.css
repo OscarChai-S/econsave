@@ -562,6 +562,8 @@ body[data-role="admin"] .user-menu { margin-left: auto; }
 .current-photo { aspect-ratio: 4 / 3; display: grid; place-items: center; font-size: 3rem; background: var(--tint); border-radius: 12px; overflow: hidden; }
 .thumb img, .product-img img, .detail-img img, .current-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .product-gallery .detail-img img { object-fit: contain; }
+.admin-product-gallery .detail-img { aspect-ratio: 4 / 3; }
+.admin-product-gallery .detail-img img { object-fit: contain; }
 .field input[type="file"] { padding: 10px; background: #fff; }
 .pill-packing { background: var(--tint-2); color: var(--ink); }
 .pill-cancelled { background: var(--danger-bg); color: var(--danger); }

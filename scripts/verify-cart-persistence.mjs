@@ -61,6 +61,12 @@ function check(condition, label) {
     console.log(`PASS ${label}`);
 }
 
+function checkoutReviewToken(page) {
+    const token = page.text.match(/name="review_token" value="([a-f0-9]{64})"/)?.[1];
+    assert.ok(token, page.text);
+    return token;
+}
+
 class Client {
     cookie = '';
     csrf = '';
@@ -127,10 +133,11 @@ try {
     });
     const port = reservation.address().port;
     await new Promise(resolve => reservation.close(resolve));
-    base = `http://127.0.0.1:${port}/web-based/econsave`;
+    const applicationPath = phpRun('require getenv("ECONSAVE_APP_CONFIG"); echo parse_url(BASE_URL, PHP_URL_PATH);');
+    base = `http://127.0.0.1:${port}${applicationPath}`;
     const router = path.join(temporary, 'router.php');
     writeFileSync(router, `<?php
-$_GET['url'] = trim(substr(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), strlen('/web-based/econsave')), '/');
+$_GET['url'] = trim(substr(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), ${applicationPath.length}), '/');
 require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
 `);
     server = spawn(php, ['-d', `session.save_path=${temporary}`, '-S', `127.0.0.1:${port}`, router], {
@@ -222,22 +229,89 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     });
     const checkout = await first.request('/order/checkout');
     const addressId = checkout.text.match(/name="address_id" value="(\d+)"/)?.[1];
-    const delivery = checkout.text.match(/id="co_date" name="date" value="([^"]+)"/);
+    const delivery = checkout.text.match(/name="date"[^>]*\bmax="([^"]+)"/)?.[1];
     assert.ok(addressId && delivery, checkout.text);
-    const orderData = { address_id: addressId, date: delivery[1], payment: 'cod' };
+    const selections = { address_id: addressId, date: delivery, payment: 'bank' };
+    const orderData = { ...selections, review_token: checkoutReviewToken(checkout) };
+    const orders = () => query('SELECT * FROM orders WHERE user_id = ?', [firstId]);
+    const stock = () => Number(query('SELECT stock FROM products WHERE id = ?', [productId])[0].stock);
+    const savedCart = () => query('SELECT product_id, qty FROM cart_items WHERE user_id = ? ORDER BY product_id', [firstId])
+        .map(row => [Number(row.product_id), Number(row.qty)]);
+    const needsReview = page => page.status === 200
+        && page.text.includes('Review the updated order summary before placing your order.');
+
+    const missingReview = await first.request('/order/checkout', selections);
+    check(needsReview(missingReview) && orders().length === 0 && stock() === 9,
+        'checkout requires confirmation from a displayed summary');
+
+    query('UPDATE products SET price = 5.25 WHERE id = ?', [productId]);
+    const repriced = await first.request('/order/checkout', orderData);
+    const revisedToken = checkoutReviewToken(repriced);
+    check(checkout.text.includes('RM 8.50') && needsReview(repriced) && repriced.text.includes('RM 10.50')
+        && repriced.text.includes('RM 15.50') && revisedToken !== orderData.review_token
+        && orders().length === 0 && stock() === 9,
+    'a price changed between checkout display and submission requires review without placing an order or taking stock');
+    check(repriced.text.includes(`name="address_id" value="${addressId}"`)
+        && repriced.text.includes(`id="co_date" name="date" value="${delivery}"`)
+        && repriced.text.includes('value="bank" checked')
+        && JSON.stringify(savedCart()) === JSON.stringify([[productId, 2]]),
+    'price review preserves the saved cart, address, requested date and payment');
+    check(needsReview(await first.request('/order/checkout', orderData)) && orders().length === 0 && stock() === 9,
+        'displaying a revised summary does not authorize submitting the earlier form again');
+
+    await returning.cart({ [`qty[${productId}]`]: '3' });
+    const quantityChanged = await first.request('/order/checkout', { ...selections, review_token: revisedToken });
+    check(needsReview(quantityChanged) && quantityChanged.text.includes('RM 15.75')
+        && orders().length === 0 && stock() === 9 && savedCart()[0]?.[1] === 3,
+    'a quantity changed in another session requires review and preserves the saved quantity');
+
+    const lockedCartCheck = JSON.parse(phpRun(`
+require getenv('ECONSAVE_APP_CONFIG');
+require APP_PATH . '/core/database.php';
+require APP_PATH . '/models/cart.php';
+require APP_PATH . '/models/order.php';
+require APP_PATH . '/core/helpers.php';
+$ship = ['name' => 'First Cart', 'phone' => '0123456789', 'address' => '123 Verification Street',
+         'city' => 'Kuala Lumpur', 'postcode' => '50000', 'slot' => 'Verification', 'payment' => 'bank'];
+$items = [['id' => ${productId}, 'qty' => 2, 'price' => 5.25]];
+echo json_encode(order_create(${firstId}, $ship, $items, 10.50, 5.00, 15.50));
+`));
+    check(lockedCartCheck[0] === null && lockedCartCheck[1].includes('items or quantities changed')
+        && orders().length === 0 && stock() === 9 && savedCart()[0]?.[1] === 3,
+    'the order transaction rejects a quantity change after the request reads the cart');
+
+    query('UPDATE products SET stock = 1 WHERE id = ?', [productId]);
+    const outOfStock = await first.request('/order/checkout', { ...selections, review_token: checkoutReviewToken(quantityChanged) });
+    check(needsReview(outOfStock) && outOfStock.text.includes('Only 1 of')
+        && orders().length === 0 && stock() === 1 && savedCart()[0]?.[1] === 3,
+    'a stock shortage requires review and preserves the requested quantity');
+    query('UPDATE products SET stock = 9 WHERE id = ?', [productId]);
+
+    await returning.request('/cart/add', { id: String(extraId), qty: '1' });
+    const withExtra = await first.request('/order/checkout');
+    query("UPDATE products SET status = 'archived' WHERE id = ?", [extraId]);
+    const withoutExtra = await first.request('/order/checkout', { ...selections, review_token: checkoutReviewToken(withExtra) });
+    check(needsReview(withoutExtra) && !withoutExtra.text.includes('Merge cart fixture')
+        && orders().length === 0 && stock() === 9 && Number(query('SELECT stock FROM products WHERE id = ?', [extraId])[0].stock) === 150
+        && JSON.stringify(savedCart()) === JSON.stringify([[productId, 3]]),
+    'an archived product requires review and leaves the remaining saved cart intact');
+    query("UPDATE products SET status = 'live' WHERE id = ?", [extraId]);
+
     query(`CREATE TRIGGER reject_cart_clear BEFORE DELETE ON cart_items FOR EACH ROW
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Cart verification failure'`);
-    const failedOrder = await first.request('/order/checkout', orderData);
-    check(failedOrder.status === 200
-        && query('SELECT * FROM orders WHERE user_id = ?', [firstId]).length === 0
-        && Number(query('SELECT stock FROM products WHERE id = ?', [productId])[0].stock) === 9
-        && Number(query('SELECT qty FROM cart_items WHERE user_id = ?', [firstId])[0].qty) === 2,
+    const failedOrder = await first.request('/order/checkout', { ...selections, review_token: checkoutReviewToken(withoutExtra) });
+    check(failedOrder.status === 200 && failedOrder.text.includes('Could not reach the database.')
+        && orders().length === 0 && stock() === 9 && savedCart()[0]?.[1] === 3,
     'a failed cart cleanup rolls back the order and stock while retaining saved items');
     query('DROP TRIGGER reject_cart_clear');
-    check((await first.request('/order/checkout', orderData)).status === 302
-        && Number(query('SELECT stock FROM products WHERE id = ?', [productId])[0].stock) === 7
-        && query('SELECT * FROM cart_items WHERE user_id = ?', [firstId]).length === 0,
-    'successful checkout deducts stock and clears the saved cart atomically');
+    const confirmed = await first.request('/order/checkout', { ...selections, review_token: checkoutReviewToken(failedOrder) });
+    const savedOrders = orders();
+    const [order] = savedOrders;
+    const purchased = order && query('SELECT price, qty FROM order_items WHERE order_id = ?', [Number(order.id)])[0];
+    check(confirmed.status === 302 && confirmed.headers.get('location').includes('/order/view/') && savedOrders.length === 1
+        && Number(order.subtotal) === 15.75 && Number(order.total) === 20.75 && order.payment_method === 'bank'
+        && Number(purchased?.price) === 5.25 && Number(purchased?.qty) === 3 && stock() === 6 && savedCart().length === 0,
+    'fresh confirmation places the revised order, deducts stock and clears the saved cart atomically');
     await first.request('/auth/logout');
     await first.login(firstEmail);
     check((await first.cart()).count === 0 && (await returning.cart()).count === 0,

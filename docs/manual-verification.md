@@ -231,9 +231,13 @@ DROP TRIGGER IF EXISTS qa_manual_photo_failure;
 
 **Precondition:** Customer A's basket has two RM4.25 items and no other products; initial stock is 10.
 
-**Steps:** Save a valid delivery address if needed. Choose an offered future calendar date, select Cash on delivery, and place the order without selecting a delivery time. Record its number, then inspect My orders, its detail page, Admin → Orders and the product stock. Request the same order detail URL as Customer B.
+**Steps**
 
-**Expected:** One order is created with quantity two, subtotal RM8.50, delivery RM5.00 and total RM13.50. Stock becomes eight and the basket clears, including after logout/login. The member and Admin see the order; Customer B receives 404. No payment provider is called.
+1. Save a valid delivery address if needed. Open checkout and confirm that the only scheduling control is the Delivery date picker. Select Cash on delivery.
+2. Clear the date and submit. Resend the checkout request with a date later than the last date offered in the calendar, keeping the other fields valid. After each attempt, verify that checkout shows the “Choose an available delivery date.” error, My orders has no new entry, and the basket and stock are unchanged.
+3. Return to checkout, select and record an offered date, and place the order. Record its number, then inspect My orders, its detail page, Admin → Orders and the product stock. Request the same order detail URL as Customer B.
+
+**Expected:** One order is created with quantity two, subtotal RM8.50, delivery RM5.00 and total RM13.50. Under Requested delivery, the order detail shows the selected date with no time. Stock becomes eight and the basket clears, including after logout/login. The member and Admin see the order; Customer B receives 404. No payment provider is called.
 
 ### T27 — Archiving preserves historical orders
 
@@ -341,52 +345,56 @@ DROP TRIGGER IF EXISTS qa_manual_photo_failure;
 
 ## Results log
 
-Run date: __________ · Commit: __________ · Reviewer: __________
+Run date: November 24, 2026 (SGT) · Commit: `f37d696` at setup, with selected in-progress changes copied into the disposable fixture · Reviewer: Codex
 
-Base URL / disposable database: __________ · Browser(s): __________ · PHP version: __________
+Base URL / disposable database: `http://127.0.0.1:19816/econsave` · `econsave_qa16_20261124` with separate `_upgrade` and `_throttle` schemas · Browser: Chrome 158.0.8127.37 · PHP: 8.3.36 · Apache: 2.4.65 · MariaDB: 10.11.16
+
+Chrome opened Home, Shop, login, and recovery at the default 1521 × 742 viewport. Subsequent Chrome checks used 1440 × 900. Role tabs used distinct Apache virtual hosts and PHP session-cookie names on loopback to isolate sessions. Status codes came from the disposable Apache access log. PowerShell and the MariaDB CLI supplied supplementary evidence.
+
+[Browser sign-off tracking (#16)](https://github.com/OscarChai-S/econsave/issues/16) covers the remaining cases. Chrome rejected local file selection because the extension lacked file URL access. Windows browser control then ended the session when it could not verify the active URL during native-picker fallback. No extension settings changed. The isolated Apache, SMTP capture, files, and three test schemas were removed after the run.
 
 | Case | Result | Observation / evidence / issue |
 | --- | --- | --- |
-| T01 | Not run | |
-| T02 | Not run | |
-| T03 | Not run | |
-| T04 | Not run | |
-| T05 | Not run | |
-| T06 | Not run | |
-| T07 | Not run | |
-| T08 | Not run | |
-| T09 | Not run | |
-| T10 | Not run | |
-| T11 | Not run | |
-| T12 | Not run | |
-| T13 | Not run | |
-| T14 | Not run | |
-| T15 | Not run | |
-| T16 | Not run | |
-| T17 | Not run | |
-| T18 | Not run | |
-| T19 | Not run | |
-| T20 | Not run | |
-| T21 | Not run | |
-| T22 | Not run | |
-| T23 | Not run | |
-| T24 | Not run | |
-| T25 | Not run | |
-| T26 | Not run | |
-| T27 | Not run | |
-| T28 | Not run | |
-| T29 | Not run | |
-| T30 | Not run | |
-| T31 | Not run | |
-| T32 | Not run | |
-| T33 | Not run | |
-| T34 | Not run | |
-| T35 | Not run | |
-| T36 | Not run | |
-| T37 | Not run | |
-| T38 | Not run | |
-| T39 | Not run | |
-| T40 | Not run | |
+| T01 | Pass | Chrome 1521 × 742 + MariaDB CLI. A single fresh setup import created nullable `VARCHAR(80)` `users.profile_photo`, 18 tables, six categories, and 18 products. Home, Shop, login, and recovery rendered with HTTP 200. |
+| T02 | Blocked | Chrome 1521 × 742 + MariaDB CLI. A current-schema copy with `profile_photo` removed preserved 4 users, 18 products, and order `QA16-LEGACY` after 007. Customer login and the order link in My account worked. The surrogate still included later migrations, so the actual through-006 installation remains unverified. |
+| T03 | Pass | Chrome 1440 × 900 + Apache log. Login returned 200. All four specified paths returned 404 with a not-found page. The authenticated photo route remains tracked in T14. |
+| T04 | Blocked | Chrome 1440 × 900 + MariaDB CLI and loopback SMTP. Invalid inputs were flagged. Staging left zero matching users and zero token rows. My account redirected to login, pending login returned to signup, and the captured link created one active verified Customer with no photo. Duplicate/reuse, expiry, changed-email login, and checkout assertions remain open. |
+| T05 | Pass | Chrome 1440 × 900. Wrong credentials showed the login error. Correct credentials opened My account. Logout and the next direct `/account` request each returned 302 to login. Repeated the same sequence by HTTP after refreshing the concurrent login-security edit. |
+| T06 | Pass | Chrome 1440 × 900 + Apache log. Customer A ID 7 returned 302 as guest, 403 as Customer B, Staff, and Vendor, and 200 as Admin. Admin requests for `0`, `invalid`, and confirmed absent ID `99999` returned 404. |
+| T07 | Blocked | Chrome 1440 × 900 + MariaDB CLI. The invalid submission showed separate name and mobile errors. The database kept the original fields. The valid-field interactions did not produce an observed POST, so save, reload, and Admin display remain open. |
+| T08 | Blocked | Chrome 1440 × 900. Password controls were visible. The browser run ended before invalid, valid, and independent-session checks. |
+| T09 | Blocked | Chrome 1440 × 900. The JPG file chooser opened, then Chrome denied file selection. JPG, PNG, WebP, avatar locations, and persistence remain open. |
+| T10 | Blocked | Chrome 1440 × 900. No saved source photo after T09; replacement and old-file cleanup remain open. |
+| T11 | Blocked | Chrome 1440 × 900. No saved source photo after T09; removal and initials restoration remain open. |
+| T12 | Blocked | Chrome 1440 × 900. Empty, disguised, and GIF fixtures existed; Chrome denied file selection before these cases, and the no-file submission remains open. |
+| T13 | Blocked | Chrome 1440 × 900. PHP allowed 16 MiB uploads and 20 MiB POSTs. The 3,149,595-byte PNG and both dimension fixtures were prepared; file selection blocked submission. |
+| T14 | Blocked | Chrome 1440 × 900. Role sessions were available. The upload blocker prevented a saved-photo fixture, and photo-specific statuses and headers remain open. |
+| T15 | Blocked | Chrome 1440 × 900. Photo selection failed before invalid-token and extra-owner-field submissions. |
+| T16 | Blocked | Chrome 1440 × 900. Genuine PNG with `.php` suffix and disguised-text fixtures were prepared; Chrome denied file selection. |
+| T17 | Blocked | Chrome 1440 × 900. Photo selection failed before the saved-photo precondition. No trigger was installed. |
+| T18 | Blocked | Chrome 1440 × 900. No saved photo was available to rename after T09. |
+| T19 | Blocked | Chrome 1440 × 900. Users rendered the customer row, role filters, linked name, and Details link. Details opened ID 7. Name/email search, filter changes, linked-name navigation, and literal search remain open. |
+| T20 | Blocked | Chrome 1440 × 900. Customer B ID 5 appeared active in Users. Details, empty-state messages, and page-source inspection remain open. |
+| T21 | Blocked | Chrome 1440 × 900. The six-order fixture depends on T26, which was not reached. No recent-order limit or address comparison was performed. |
+| T22 | Blocked | Chrome 1440 × 900. Customer B and Vendor sessions opened. Suspension, reactivation, and vendor details remain open. |
+| T23 | Blocked | Chrome 1440 × 900. Vendor and Staff dashboards opened. Product validation, image selection, creation, and approval were not reached. |
+| T24 | Blocked | Chrome 1440 × 900. No reviewed test product after T23. Product edits, search, permissions, and removal remain open. |
+| T25 | Blocked | Chrome 1440 × 900. No RM4.25 test listing after T23. Quantity, totals, cart persistence, and isolation remain open. |
+| T26 | Blocked | Chrome 1440 × 900. No eligible two-item test basket after T25. Date validation, order placement, totals, stock, and access checks remain open. |
+| T27 | Blocked | Chrome 1440 × 900. No T26 order existed to check after archiving its product. |
+| T28 | Pass | PowerShell and disposable Apache HTTP response, no browser viewport. Disabled mode displayed the unavailable message and administrator account-help link. The CLI exited 1 with an explicit disabled-delivery diagnostic. |
+| T29 | Pass | PowerShell + loopback SMTP capture, no browser viewport. The no-recipient probe reported transport untested. The recipient probe was captured with the expected subject. Reset-token rows stayed at 0. |
+| T30 | Blocked | Chrome 1440 × 900. Enabled recovery form rendered and T29 confirmed transport. No reset request or reset link was exercised before browser control ended. |
+| T31 | Blocked | Chrome 1440 × 900. No T30 link existed for validation and CSRF submissions. |
+| T32 | Blocked | Chrome 1440 × 900. No pair of captured reset links or independent Customer A sessions was established. |
+| T33 | Blocked | Chrome 1440 × 900. No reset link was generated to expire, and malformed/missing reset-link navigation remains open. |
+| T34 | Blocked | Chrome 1440 × 900. Capture was available, but the ineligible-account submissions and suspension were not reached. |
+| T35 | Blocked | Chrome 1440 × 900. A separate fresh throttle schema was prepared. The six browser requests were not reached. |
+| T36 | Blocked | Chrome 1440 × 900. A separate host was configured for a closed SMTP port. The browser submission, token invalidation, and restoration checks were not reached. |
+| T37 | Pass | PowerShell + capture counts, no browser viewport. Bad sender, non-loopback HTTP, credentials in URL, query, and fragment each exited 1. Valid HTTPS and loopback HTTP each exited 0 on configuration-only invocations. Capture count stayed unchanged. |
+| T38 | Blocked | Chrome 1440 × 900. Account, menu, Users, details, and recovery rendered. The 390 px viewport, keyboard and focus sequence, photo error, and page overflow checks remain open. |
+| T39 | Blocked | Chrome 1440 × 900. Staff and Vendor dashboards rendered. Both received 403 on the Admin member-detail route in T06. Navigation, own photo lifecycle, and the Customer A photo denial remain open. |
+| T40 | Blocked | The disabled recovery HTTP response exposed administrator account help. Browser submission, inbox visibility, and customer denial remain open. |
 
 ## Cleanup and review completion
 

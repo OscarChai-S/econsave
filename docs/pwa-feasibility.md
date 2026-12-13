@@ -8,7 +8,7 @@ Browser documentation checked November 26, 2026.
 
 - The shared PHP layout already has a mobile viewport and collapsible navigation. The stylesheet adapts the catalog, product detail, checkout, and console layouts at narrow widths. Management tables use horizontal scrolling and should be checked on phones if those workflows are in scope. Earlier verification covers selected screens at a 390-pixel viewport. [Shared layout](../app/views/layouts/header.php) · [Stylesheet](../public/assets/css/style.css) · [Existing verification](basic-modules.md)
 - Signed-in customers can already access their cart and favorites on another device by signing in to the same account. Both are stored in MySQL. Guest activity is tied to the current session. Checkout checks current prices, stock, and saved cart contents in a database transaction. [Cart](../app/models/cart.php) · [Favorites](../app/models/favorite.php) · [Order transaction](../app/models/order.php)
-- The XAMPP setup used for this assessment serves only `public/` at `/econsave` and allows local requests. A phone test needs an HTTPS staging URL reachable by the phone. The storefront, Shop, login, CSS, and JavaScript returned HTTP 200 on local Apache during the feasibility review. [PWA setup](../README.md#install-econsave-as-an-app) · [Base URL](../app/config/config.php)
+- The documented XAMPP alias serves only `public/` at `/econsave` and uses `Require local`. A phone test needs an HTTPS staging URL reachable by the phone. The storefront, Shop, login, CSS, and JavaScript returned HTTP 200 on local Apache during the feasibility review. [Apache setup](../README.md#configure-apache) · [Base URL](../app/config/config.php)
 
 ## First release
 

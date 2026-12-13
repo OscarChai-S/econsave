@@ -159,6 +159,78 @@ echo $result === false ? 'unavailable' : ($result['retry_after'] ?? 'reserved');
     return stdout;
 }
 
+async function verifyAdminOrderPagination(admin, roles, memberId, orderNo) {
+    const fixtures = Array.from({ length: 203 }, (_, index) => [
+        index % 2 === 0 ? memberId : roles.customer.id,
+        `PAGE-${String(index + 1).padStart(3, '0')}`,
+    ]);
+    query(`INSERT INTO orders (user_id, order_no, subtotal, delivery_fee, total, ship_name,
+            ship_phone, ship_address, ship_city, ship_postcode, delivery_slot, payment_method)
+        VALUES ${fixtures.map(() => "(?, ?, 0, 0, 0, 'Pagination fixture', '0123456789', '123 Test Street', 'Kuala Lumpur', '50000', 'Test slot', 'cod')").join(', ')}`,
+    fixtures.flat());
+
+    const listPath = '/admin/orders';
+    const orderLinks = response => [...response.text.matchAll(/href="([^"]*\/order\/view\/([^"]+))"><strong>/g)];
+    const orderNumbers = response => orderLinks(response).map(([, , number]) => number);
+    const pageLink = (response, label) => response.text.match(/aria-label="Order pages">([\s\S]*?)<\/nav>/)?.[1]
+        .match(new RegExp(`href="([^"]+)">${label}</a>`))?.[1]?.replaceAll('&amp;', '&').slice(base.length);
+
+    const newest = await admin.request(listPath);
+    check(newest.status === 200 && orderNumbers(newest).length === 100 && newest.text.includes('Page 1 of 3')
+        && !pageLink(newest, 'Previous') && pageLink(newest, 'Next') === `${listPath}?page=2`,
+    'admin orders show the first 100 and link to the next page');
+    const middle = await admin.request(pageLink(newest, 'Next'));
+    const oldest = await admin.request(pageLink(middle, 'Next'));
+    const expected = [...fixtures].reverse().map(([, number]) => number).concat(orderNo);
+    check(middle.status === 200 && oldest.status === 200 && orderNumbers(middle).length === 100
+        && orderNumbers(oldest).length === 4 && pageLink(middle, 'Previous') === listPath
+        && pageLink(oldest, 'Previous') === `${listPath}?page=2` && !pageLink(oldest, 'Next')
+        && [newest, middle, oldest].flatMap(orderNumbers).join() === expected.join(),
+    'all 204 orders remain browsable in newest-first order without gaps or duplicates');
+    for (const [index, response] of [newest, middle, oldest].entries()) {
+        const [, href, number] = orderLinks(response)[0];
+        const detail = await admin.request(href.slice(base.length));
+        check(detail.status === 200 && detail.text.includes(`Order ${number}`), `order detail opens from admin page ${index + 1}`);
+    }
+
+    const filtered = await admin.request(`${listPath}?q=Updated%20Member`);
+    const filteredNext = pageLink(filtered, 'Next');
+    check(filtered.status === 200 && orderNumbers(filtered).length === 100
+        && new URL(base + filteredNext).searchParams.get('q') === 'Updated Member', 'next page retains the customer search');
+    const filteredTail = await admin.request(filteredNext);
+    const expectedFiltered = [...fixtures].reverse().filter(([id]) => id === memberId).map(([, number]) => number).concat(orderNo);
+    check(filteredTail.status === 200 && [...orderNumbers(filtered), ...orderNumbers(filteredTail)].join() === expectedFiltered.join()
+        && new URL(base + pageLink(filteredTail, 'Previous')).searchParams.get('q') === 'Updated Member'
+        && !pageLink(filteredTail, 'Next'), 'customer search preserves the order and matches at both page boundaries');
+    const exactPage = await admin.request(`${listPath}?q=PAGE-1&page=2`);
+    const oneResult = await admin.request(`${listPath}?q=PAGE-001`);
+    const noResults = await admin.request(`${listPath}?q=unknown-order&page=2`);
+    check(exactPage.status === 200 && orderNumbers(exactPage).length === 100 && !pageLink(exactPage, 'Next')
+        && oneResult.status === 200 && orderNumbers(oneResult).join() === 'PAGE-001'
+        && noResults.status === 200 && noResults.text.includes('No orders match that search.')
+        && !noResults.text.includes('aria-label="Order pages"'), 'order number search handles exact-page, single-match and empty results');
+    for (const invalidPage of ['0', '-1', 'abc', '2abc', '2.5']) {
+        const result = await admin.request(`${listPath}?page=${invalidPage}`);
+        check(result.status === 200 && orderNumbers(result).join() === orderNumbers(newest).join(),
+            `invalid admin order page ${invalidPage} uses the first page`);
+    }
+    const outOfRange = await admin.request(`${listPath}?q=Updated+Member&page=99999999999999999999999`);
+    check(outOfRange.status === 200 && orderNumbers(outOfRange).join() === orderNumbers(filteredTail).join(),
+        'a page beyond the filtered results uses the last matching page');
+
+    const back = filteredTail.text.match(/name="back" value="([^"]+)"/)?.[1]?.replaceAll('&amp;', '&');
+    const orderId = query("SELECT id FROM orders WHERE order_no = 'PAGE-001'")[0].id;
+    const updated = await admin.request('/admin/order_status', { id: String(orderId), status: 'packing', back });
+    check(back === filteredNext && updated.status === 302 && updated.headers.get('location') === base + filteredNext
+        && query('SELECT status FROM orders WHERE id = ?', [orderId])[0].status === 'packing',
+    'saving an order status returns to the same filtered page');
+    for (const role of ['customer', 'staff', 'vendor']) {
+        check((await roles[role].client.request(filteredNext)).status === 403, `${role} cannot access paged admin orders`);
+    }
+    check((await new Client().request(filteredNext)).status === 302, 'paged admin orders require login');
+    query("DELETE FROM orders WHERE order_no LIKE 'PAGE-%'");
+}
+
 try {
     const schema = readFileSync(path.join(root, 'database/setup/econsave.sql'), 'utf8');
     query(schema.replaceAll('econsave_db', database), [], 'script');
@@ -568,24 +640,27 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     check(checkout.text.includes('class="summary summary-static checkout-summary"'), 'checkout summary scrolls normally rather than sticking');
     const addressId = checkout.text.match(/name="address_id" value="(\d+)"/)?.[1];
     const deliveryDate = checkout.text.match(/id="co_date" name="date" value="([^"]+)"/)?.[1];
-    assert.ok(addressId && deliveryDate);
+    const reviewToken = checkout.text.match(/name="review_token" value="([a-f0-9]{64})"/)?.[1];
+    assert.ok(addressId && deliveryDate && reviewToken);
     check(!checkout.text.includes('name="slot"') && !checkout.text.includes('Delivery time'),
         'checkout offers a delivery date without a delivery time selection');
     for (const invalidDate of ['', '2000-01-01', '2099-01-01', 'not-a-date']) {
-        const rejected = await member.request('/order/checkout', { address_id: addressId, date: invalidDate, payment: 'cod' });
+        const rejected = await member.request('/order/checkout', { address_id: addressId, date: invalidDate, payment: 'cod', review_token: reviewToken });
         check(rejected.status === 200 && rejected.text.includes('Choose an available delivery date.')
             && query('SELECT * FROM orders WHERE user_id = ?', [memberId]).length === 0,
         `checkout rejects an unavailable delivery date (${invalidDate || 'empty'}) without creating an order`);
     }
     const addressChange = await member.request('/order/checkout', {
-        address_id: addressId, date: deliveryDate, payment: 'bank', intent: 'address',
+        address_id: addressId, date: deliveryDate, payment: 'bank', review_token: reviewToken, intent: 'address',
     });
     const resumedCheckout = await member.request('/order/checkout');
     check(addressChange.status === 302 && addressChange.headers.get('location').includes('/account?next=checkout#addresses')
         && resumedCheckout.text.includes(`id="co_date" name="date" value="${deliveryDate}"`)
         && resumedCheckout.text.includes('value="bank" checked'),
     'changing the delivery address preserves the requested date and payment without a time selection');
-    const placed = await member.request('/order/checkout', { address_id: addressId, date: deliveryDate, payment: 'cod' });
+    const resumedReviewToken = resumedCheckout.text.match(/name="review_token" value="([a-f0-9]{64})"/)?.[1];
+    assert.ok(resumedReviewToken);
+    const placed = await member.request('/order/checkout', { address_id: addressId, date: deliveryDate, payment: 'cod', review_token: resumedReviewToken });
     check(placed.status === 302 && placed.headers.get('location').includes('/order/view/'), 'checkout creates an order without a delivery time or real payment');
     const order = query('SELECT * FROM orders WHERE user_id = ?', [memberId])[0];
     const savedDeliveryDate = new Date(`${deliveryDate}T12:00:00Z`);
@@ -600,6 +675,7 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     check((await roles.customer.client.request(`/order/view/${order.order_no}`)).status === 404, 'members cannot view another member order');
     check((await admin.request('/admin/orders')).text.includes(order.order_no)
         && (await admin.request(`/order/view/${order.order_no}`)).text.includes(updatedName), 'administrator can list and inspect orders');
+    await verifyAdminOrderPagination(admin, roles, memberId, order.order_no);
     const detail = await admin.request(`/admin/user/${memberId}`);
     check(detail.text.includes(email) && detail.text.includes('Verification home') && detail.text.includes(order.order_no)
         && detail.text.includes(`/account/photo/${memberId}`) && !detail.text.includes(registered.password_hash), 'member detail shows contact, photo, address and orders without password hash');

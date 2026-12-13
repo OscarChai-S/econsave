@@ -1,5 +1,14 @@
 # Web reference verification returned no content
 
+## Recurrence: email-provider comparison
+
+- Date: 2026-11-10.
+- Context: verify current sending-provider requirements and free allowances before recommending real verification-email delivery options.
+- Symptom: the primary web tool returned no visible content, source identifiers or explicit error for batched searches and a direct official-documentation open.
+- Impact: those empty results could not support provider requirements, prices or citations.
+- Recovery: discovered the available search-service connector and used its web tool. It returned official Google, Brevo, Resend and AWS documentation with usable content and references.
+- Prevention: distinguish empty responses from explicit HTTP failures. Do not attribute a nonexistent error to an unvisited page. Use an available approved connector when the primary tool returns no sources, and cite only returned source content.
+
 - Date: 2026-11-03
 - Context: verify accessibility references while reviewing the existing website with Impeccable.
 - Status: external reference verification unavailable in this run; local review continues.
@@ -131,3 +140,14 @@ When authoritative external references are necessary to a later task, first veri
 - Impact: the lookup cannot support external citations or a claim of verified standards guidance.
 - Recovery: use the actual served stylesheet bytes, explicit UTF-8 and Windows-1252 decoding, and browser-computed pseudo-element content as the evidence.
 - Prevention: consult this recurring limitation before retrying; distinguish local verification from unavailable external reference verification.
+
+## Recurrence: Gmail setup final verification
+
+- Date: 2026-11-10.
+- Context: refresh the official Google App Password reference while finishing the Gmail transport.
+- Observable symptom: a direct official-page open returned no visible content or source identifier. Discovery of the advertised search connector exposed an unrelated plugin-removal tool, then no matching tools; neither provided a research fallback.
+- Impact: this particular lookup supplies no new external evidence. Previously verified provider references from the ongoing diagnosis were retained.
+- Recovery: completed verification using actual PHP/cURL, a loopback STARTTLS fixture, the secure setup helper and disposable account tests. No claim of real Gmail delivery is made.
+- Prevention: consult this incident before retrying, validate that discovered tools actually support research, and keep unavailable external lookups separate from executable local evidence.
+- Follow-up: after the operator entered credentials, official Gmail guidance opens and a focused provider/error-reference search again returned no usable content or source identifiers. Diagnosed the new failure from the actual web-server diagnostic `curl 67, SMTP 535`; no external lookup is presented as new evidence.
+- Recovery during the next follow-up: a direct open of Google's official App Password help article `185833` returned complete content and a usable source identifier. Its requirements and account restrictions can now be cited. Earlier empty lookup attempts remain unusable as evidence.

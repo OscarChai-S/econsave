@@ -1,5 +1,13 @@
 # Impeccable directory detector omits PHP templates
 
+## Mobile navigation alignment scan, November 10, 2026
+
+- Context: verify a scoped responsive navigation padding and row-height correction.
+- Symptom: the layout-only pre-edit scan returned `[]`; the full post-edit CSS scan reported the same four existing warnings for side accents, rounded accents, and layout transitions.
+- Impact: a clean layout scan does not detect asymmetric padding from the responsive cascade, and unrelated stylesheet warnings prevent treating the full scan as a clean baseline.
+- Recovery: kept the existing unrelated rules and verified live computed styles and geometry. Navigation highlights have balanced 14-pixel text insets, mobile rows are 44 pixels high, desktop rows align, and widths of 320, 390, 467, 860, 861, and 1280 pixels show no document overflow. Escape still closes the mobile menu.
+- Prevention: combine source scanning with rendered geometry checks across both sides of the navigation breakpoint; distinguish existing findings from the scoped change.
+
 ## Delivery time selection removal, November 10, 2026
 
 - The once-per-task scan of the changed checkout, order detail and support templates plus the shared JavaScript returned `[]` with exit code 0.

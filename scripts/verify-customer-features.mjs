@@ -340,10 +340,11 @@ require getenv("ECONSAVE_PUBLIC_DIR") . "/index.php";`;
     phpRun(signupRequest, JSON.stringify(expiredDetails), { ECONSAVE_TEST_SESSIONS: temporary });
     const expiredId = Object.keys(registrationState().drafts).find(id => registrationState().drafts[id].username === expiredDetails.username);
     registrationState(state => { state.drafts[expiredId].expires_at = Math.floor(Date.now() / 1000) - 1; });
-    check((await verifyLink(new Client(), latestToken('Verify your', expiredDetails.email))).text.includes('invalid, expired or already used')
+    check((await new Client().login(expiredDetails.username)).text.includes('Incorrect username/email or password.')
+        && (await verifyLink(new Client(), latestToken('Verify your', expiredDetails.email))).text.includes('invalid, expired or already used')
         && !registrationState().drafts[expiredId]
         && query('SELECT * FROM users WHERE username=?', [expiredDetails.username]).length === 0,
-        'expired temporary signup is removed without creating a database account');
+        'expired temporary signup cannot resume or verify and creates no database account');
     const claimedDetails = { ...failedSignupDetails, username: `claimed${suffix}`, email: `claimed${suffix}@econsave.test` };
     phpRun(signupRequest, JSON.stringify(claimedDetails), { ECONSAVE_TEST_SESSIONS: temporary });
     const claimant = query("INSERT INTO users (username,full_name,email,phone,password_hash,role,status) SELECT ?, 'Existing claimant', NULL, phone, password_hash, 'customer', 'active' FROM users WHERE id=?",
@@ -396,6 +397,67 @@ require getenv("ECONSAVE_PUBLIC_DIR") . "/index.php";`;
     check(!(await registered.login(finalEmail)).headers.get('location').includes('/account/verification'), 'existing active customers without a verification timestamp keep login access');
     await registered.request('/account');
     check(!(await registered.request('/order/checkout')).headers.get('location').includes('/account/verification'), 'existing active customers without a verification timestamp keep checkout access');
+
+    registrationState(state => {
+        for (const request of state.requests) request.created_at -= 3600;
+    });
+    async function hasPendingSignup(client, draft) {
+        const verification = await client.request('/account/verification');
+        if (!verification.text.includes(`<strong>${draft.email}</strong>`)) return false;
+        const retry = await client.request('/account/verification', {
+            action: 'email', email: draft.email, current_password: draft.password,
+        });
+        return retry.text.includes('Enter a different email address.');
+    }
+    for (const sharedField of ['username', 'email']) {
+        const earlierName = `first${sharedField}${suffix}`;
+        const laterName = `later${sharedField}${suffix}`;
+        const earlier = { ...failedSignupDetails, username: earlierName, email: `${earlierName}@econsave.test` };
+        const laterPassword = 'LaterSignup8!';
+        const later = {
+            ...earlier, username: laterName, email: `${laterName}@econsave.test`,
+            password: laterPassword, confirm_password: laterPassword, [sharedField]: earlier[sharedField],
+        };
+        const shared = earlier[sharedField];
+        const unique = sharedField === 'username' ? earlier.email : earlier.username;
+        const tokens = [];
+        for (const draft of [earlier, later]) {
+            // Allow the second draft only after the shared email's cooldown.
+            if (sharedField === 'email' && draft === later) ageRegistrationRequests();
+            const applicant = new Client();
+            await applicant.request('/auth/register');
+            assert.equal((await applicant.request('/auth/register', draft)).headers.get('location'), base + '/account/verification');
+            const draftToken = latestToken('Verify your', draft.email);
+            assert.ok(draftToken);
+            tokens.push(draftToken);
+        }
+        const [earlierToken, laterToken] = tokens;
+        assert.notEqual(earlierToken, laterToken);
+        const accounts = () => query('SELECT username,email FROM users WHERE username IN (?, ?) OR email IN (?, ?)',
+            [earlier.username, later.username, earlier.email, later.email]);
+        const earlierOwner = new Client();
+        const earlierLogin = await earlierOwner.login(shared.toUpperCase());
+        check(earlierLogin.headers.get('location') === base + '/account/verification' && await hasPendingSignup(earlierOwner, earlier),
+            `earlier signup resumes through a shared ${sharedField} using its own password`);
+        check((await earlierOwner.request('/account')).headers.get('location').includes('/auth/login') && accounts().length === 0,
+            `overlapping ${sharedField} drafts create no authenticated session or user before verification`);
+        const failedLogin = new Client();
+        check((await failedLogin.login(shared, 'wrong')).text.includes('Incorrect username/email or password.'),
+            `wrong password on a shared ${sharedField} gives generic feedback`);
+        await failedLogin.login(unique, 'wrong');
+        check((await failedLogin.login(unique, 'wrong')).text.includes('Try again in 5 minutes')
+            && (await new Client().login(shared)).status === 200,
+            `a failure through the shared ${sharedField} counts toward the earlier signup's block on both identifiers`);
+        const laterOwner = new Client();
+        check((await laterOwner.login(shared, laterPassword)).headers.get('location') === base + '/account/verification'
+            && await hasPendingSignup(laterOwner, later)
+            && (await new Client().login(unique)).text.includes('Try again in 5 minutes'),
+            `the other signup can resume through the shared ${sharedField} without clearing the earlier block`);
+        check((await verifyLink(earlierOwner, earlierToken)).text.includes('Email verified.')
+            && (await verifyLink(laterOwner, laterToken)).text.includes('invalid, expired or already used'),
+            `only the confirmed signup with the shared ${sharedField} becomes an account`);
+        assert.deepEqual(accounts(), [{ username: earlier.username, email: earlier.email }]);
+    }
 
     await customer.request('/cart/add', { id: 1, qty: 2 });
     await customer.request('/favorites/update', { id: 1, favorite: 1 });

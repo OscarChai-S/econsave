@@ -18,6 +18,15 @@ function cart_merge($userId, $items) {
     return false;
 }
 
+function cart_saved_quantities($userId, $lock = false) {
+    $sql = 'SELECT product_id, qty FROM cart_items WHERE user_id = ? ORDER BY product_id';
+    $rows = db_query($sql . ($lock ? ' FOR UPDATE' : ''), 'i', [(int)$userId]);
+    if ($rows === false) return false;
+    $cart = [];
+    foreach ($rows as $row) $cart[(int)$row['product_id']] = (int)$row['qty'];
+    return $cart;
+}
+
 function cart_restore() {
     $userId = (int)($_SESSION['user']['id'] ?? 0);
     $ownerId = (int)($_SESSION['cart_owner_id'] ?? 0);
@@ -30,10 +39,8 @@ function cart_restore() {
         return true;
     }
     if (!$ownerId && !cart_merge($userId, cart_raw())) return false;
-    $rows = db_query('SELECT product_id, qty FROM cart_items WHERE user_id = ? ORDER BY product_id', 'i', [$userId]);
-    if ($rows === false) return false;
-    $cart = [];
-    foreach ($rows as $row) $cart[(int)$row['product_id']] = (int)$row['qty'];
+    $cart = cart_saved_quantities($userId);
+    if ($cart === false) return false;
     if ($ownerId !== $userId || $cart !== cart_raw() || !isset($_SESSION['cart_draft_revision'])) {
         $_SESSION['cart_draft_revision'] = bin2hex(random_bytes(8));
     }
