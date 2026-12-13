@@ -2,10 +2,8 @@
 // Paths and settings.
 define('APP_PATH', dirname(__DIR__));          // .../econsave/app
 
-// Dynamic BASE_URL: Automatically uses 'localhost' or your Radmin VPN IP depending on who connects
-$protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https://' : 'http://';
-$host     = $_SERVER['HTTP_HOST'] ?? 'localhost';
-define('BASE_URL', $protocol . $host . '/econsave');
+// Keep generated links on the current origin, including behind HTTPS proxies.
+define('BASE_URL', '/econsave');
 
 define('DB_HOST', getenv('ECONSAVE_DB_HOST') ?: 'localhost');
 define('DB_NAME', getenv('ECONSAVE_DB_NAME') ?: 'econsave_db');
