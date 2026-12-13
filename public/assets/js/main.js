@@ -197,7 +197,7 @@ document.addEventListener('submit', async event => {
 
     function syncFavorites(ids) {
         const favorites = new Set(ids.map(String));
-        document.querySelectorAll('[data-favorites-tab-count]').forEach(badge => {
+        document.querySelectorAll('[data-favorites-badge]').forEach(badge => {
             badge.textContent = favorites.size > 99 ? '99+' : favorites.size;
             badge.hidden = favorites.size === 0;
             badge.setAttribute('aria-label', favorites.size + (favorites.size === 1 ? ' favorite' : ' favorites'));
@@ -255,7 +255,7 @@ document.addEventListener('submit', async event => {
                 const count = grid.children.length;
                 grid.hidden = count === 0;
                 document.querySelector('[data-favorites-empty]').hidden = count !== 0;
-                document.querySelector('[data-favorites-count]').textContent = count + (count === 1 ? ' favorite' : ' favorites');
+                document.querySelector('[data-favorites-count]').textContent = count ? count + (count === 1 ? ' favorite' : ' favorites') : '';
                 if (focused) (next || document.querySelector('[data-favorites-heading]')).focus();
             }
             showCartFeedback(result.message);
@@ -397,22 +397,6 @@ document.addEventListener('submit', async event => {
     if (!bar || !panels) return;
     const tabs = bar.querySelectorAll('a');
 
-    function fit(animate) {
-        const active = panels.querySelector('.panel.is-active');
-        if (!active) return;
-        panels.style.transition = animate ? '' : 'none';
-        panels.style.height = active.offsetHeight + 'px';
-        if (!animate) { void panels.offsetHeight; panels.style.transition = ''; }
-    }
-
-    panels.classList.add('is-sized');
-    fit(false);
-    window.addEventListener('load', () => fit(false));
-    if ('ResizeObserver' in window) {
-        const ro = new ResizeObserver(() => fit(false));   // errors or the vendor fields opening change the height
-        panels.querySelectorAll('.panel').forEach(p => ro.observe(p));
-    }
-
     tabs.forEach(tab => tab.addEventListener('click', e => {
         e.preventDefault();
         bar.dataset.active = tab.dataset.tab;
@@ -421,7 +405,6 @@ document.addEventListener('submit', async event => {
             if (active) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
             document.getElementById('panel-' + t.dataset.tab).classList.toggle('is-active', active);
         });
-        fit(true);
         history.replaceState(null, '', tab.href);
         document.title = tab.dataset.title;
     }));
@@ -502,6 +485,14 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
     let token = 0;
     const confirmedPrices = new WeakMap();
     const syncShopSort = enhanceShopSort();
+    const optionsPanel = document.querySelector('.shop-options');
+    if (optionsPanel) {
+        const wide = matchMedia('(min-width: 861px)');
+        if (wide.matches) optionsPanel.open = true;
+        wide.addEventListener('change', () => {
+            if (wide.matches) optionsPanel.open = true;
+        });
+    }
 
     function enhanceShopSort() {
         const select = document.getElementById('shop-sort');
@@ -656,6 +647,7 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
             error.hidden = !invalid;
         }
         if (invalid) {
+            if (optionsPanel) optionsPanel.open = true;
             maximum.setAttribute('aria-invalid', 'true');
             if (showError) {
                 const dialog = document.getElementById('shop-price-dialog');
@@ -976,7 +968,7 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
             const count = result.items.length;
             document.querySelector('[data-cart-description]').textContent = count
                 ? count + (count === 1 ? ' item in your cart.' : ' items in your cart.')
-                : 'Nothing here yet.';
+                : '';
             if (!count) {
                 document.querySelector('[data-cart-empty]').hidden = false;
                 document.querySelector('[data-cart-content]').remove();

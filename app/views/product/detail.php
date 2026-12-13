@@ -29,7 +29,9 @@
                 </div>
                 <p class="price"><?= money($product['price']) ?> <small><?= e($product['unit']) ?></small></p>
                 <p class="seller">Sold by <strong><?= e($product['vendor_store'] ?: 'Econsave') ?></strong></p>
-                <p><a href="#customer-reviews"><?= (int)$product['rating_count'] ? e(number_format((float)$product['rating_average'], 1)) . ' / 5 · ' . (int)$product['rating_count'] . ' customer reviews' : 'Customer reviews' ?></a></p>
+                <?php if ((int)$product['rating_count']): ?>
+                    <p><a href="#customer-reviews"><?= e(number_format((float)$product['rating_average'], 1)) ?> / 5 · <?= (int)$product['rating_count'] ?> customer reviews</a></p>
+                <?php endif; ?>
                 <?php if ($product['description'] !== ''): ?><p><?= nl2br(e($product['description'])) ?></p><?php endif; ?>
 
                 <?php if (!can_buy($_SESSION['user']['role'] ?? 'customer')): ?>
@@ -49,9 +51,8 @@
                     </form>
                 <?php endif; ?>
             </div>
+            <?php require APP_PATH . '/views/partials/customer_reviews.php'; ?>
         </div>
-
-        <?php require APP_PATH . '/views/partials/customer_reviews.php'; ?>
         <?php if ($related): ?>
             <h2 class="related-title">More from <?= e($product['category_name']) ?></h2>
             <div class="product-grid">

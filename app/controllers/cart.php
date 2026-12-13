@@ -37,7 +37,7 @@ function cart_index() {
     require_shopping_access();
     $cart = cart_details();
     if ($cart === false) db_fail();
-    render('cart/index', ['title' => 'Your cart', 'cart' => $cart]);
+    render('cart/index', ['title' => 'Your cart', 'cart' => $cart, 'categories' => category_all()]);
 }
 
 // Form post: add one product to the cart.

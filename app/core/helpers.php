@@ -103,12 +103,29 @@ function slugify($text) {
 // Products, orders, labels
 // ---------------------------------------------------------------
 
-// The picture of a product: the uploaded photo if there is one, otherwise its emoji.
+// The demo seed assigns some starter items to a vendor. Match the original ID
+// and name so renames and new listings don't inherit another item's photo.
 function product_visual($p) {
     if (!empty($p['image']) && is_file(dirname(APP_PATH) . '/public/uploads/products/' . basename($p['image']))) {
         return '<img src="' . BASE_URL . '/uploads/products/' . e(basename($p['image'])) . '" alt="' . e($p['name'] ?? '') . '" width="640" height="480" loading="lazy" decoding="async">';
     }
+    static $starterPhotos = [
+        1 => 'local-bananas', 'cameron-tomatoes', 'green-spinach',
+        'kampung-chicken', 'fresh-prawns', 'mackerel',
+        'fresh-milk-1-l', 'grade-a-eggs', 'plain-yoghurt',
+        'wholemeal-bread', 'butter-croissant', 'kaya-buns',
+        'orange-juice-1-l', 'mineral-water-1-5-l', 'soy-milk',
+        'dish-soap', 'reusable-shopping-bag', 'eco-laundry-liquid',
+    ];
+    $photo = $starterPhotos[$p['id'] ?? 0] ?? null;
+    if ($photo && $photo === slugify($p['name'] ?? '')) {
+        return '<img src="' . BASE_URL . '/assets/images/catalog/' . $photo . '.webp" alt="' . e($p['name']) . '" width="414" height="414" loading="lazy" decoding="async">';
+    }
     return e(!empty($p['icon']) ? $p['icon'] : '🛒');
+}
+
+function cart_icon() {
+    return '<svg class="cart-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 3h3l2.6 12h11.9L22 7H6"/><circle cx="9" cy="19.5" r="1.25"/><circle cx="18" cy="19.5" r="1.25"/></svg>';
 }
 
 function heart_icon() {
