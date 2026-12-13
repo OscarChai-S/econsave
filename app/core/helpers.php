@@ -124,6 +124,23 @@ function product_visual($p) {
     return e(!empty($p['icon']) ? $p['icon'] : '🛒');
 }
 
+function menu_icon($path) {
+    static $icons = [
+        '/settings' => 'M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
+        '/vendor' => 'M3 10l2-6h14l2 6a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0ZM5 13v7h14v-7',
+        '/account' => 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a8 5 0 0 1 16 0v2',
+        '/order/history' => 'M4 7l8-4 8 4v10l-8 4-8-4ZM4 7l8 4 8-4m-8 4v10',
+        '/sell' => 'M4 4h9l8 8-9 9-8-8ZM8 8h.1',
+        '/staff' => 'M4 7h16v13H4ZM9 7V4h6v3M4 12h16m-8 0v2',
+        '/auth/forgot' => 'M5 10h14v11H5ZM8 10V7a4 4 0 0 1 8 0v3m-4 5v2',
+        '/auth/login' => 'M14 3h6v18h-6M3 12h12m-5-5 5 5-5 5',
+        '/auth/logout' => 'M10 3H4v18h6M9 12h12m-5-5 5 5-5 5',
+        '/admin' => 'M3 3h7v7H3ZM14 3h7v7h-7ZM3 14h7v7H3ZM14 14h7v7h-7Z',
+    ];
+    $d = $icons[$path === '/vendor/apply' ? '/vendor' : $path] ?? '';
+    return '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' . $d . '"/></svg>';
+}
+
 function cart_icon() {
     return '<svg class="cart-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 3h3l2.6 12h11.9L22 7H6"/><circle cx="9" cy="19.5" r="1.25"/><circle cx="18" cy="19.5" r="1.25"/></svg>';
 }
@@ -281,8 +298,11 @@ function panel_links($panel) {
     return $links[$panel] ?? [];
 }
 
-// Links shown in the settings pop-up menu: [label, path]
+// Settings dropdown links: [label, path]. Guests have no account role.
 function menu_links($role) {
+    if ($role === null) {
+        return [['Theme', '/settings'], ['Become a vendor', '/vendor/apply']];
+    }
     $out = [];
     if ($role === 'admin') {
         $out[] = ['Admin console', '/admin'];
@@ -300,6 +320,7 @@ function menu_links($role) {
     if ($role === 'customer') $out[] = ['Apply to sell', '/vendor/apply'];
     if (can_buy($role)) $out[] = ['My orders', '/order/history'];
     $out[] = ['Theme', '/settings'];
+    $out[] = ['Password recovery', '/auth/forgot'];
     return $out;
 }
 

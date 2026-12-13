@@ -274,7 +274,7 @@ document.addEventListener('submit', async event => {
     });
 })();
 
-// ---------- Settings pop-up (gear icon) ----------
+// ---------- Settings dropdown (gear icon) ----------
 (function () {
     const btn = document.getElementById('user-menu-btn');
     const panel = document.getElementById('user-menu-panel');
@@ -291,26 +291,33 @@ document.addEventListener('submit', async event => {
         e.stopPropagation();
         setOpen(!panel.classList.contains('open'));
     });
-    document.addEventListener('click', e => {
-        if (!panel.contains(e.target) && !btn.contains(e.target)) setOpen(false);
-    });
+    function closeIfOutside(e) {
+        if (panel.classList.contains('open') && !panel.contains(e.target) && !btn.contains(e.target)) setOpen(false);
+    }
+    document.addEventListener('click', closeIfOutside);
+    document.addEventListener('focusin', closeIfOutside);
     document.addEventListener('keydown', e => {
         if (e.key === 'Escape' && panel.classList.contains('open')) { setOpen(false); btn.focus(); }
     });
 })();
 
-// ---------- Colour vision mode (Settings page) ----------
+// ---------- Colour vision mode ----------
 (function () {
     const radios = document.querySelectorAll('input[name="cb_mode"]');
-    if (!radios.length) return;
-    let saved = 'default';
-    try { saved = localStorage.getItem('econsave_cb') || 'default'; } catch (e) {}
+    const palette = document.querySelector('.menu-palette');
+    const saved = document.documentElement.dataset.cb || 'default';
+    function showPalette(mode) {
+        if (!palette) return;
+        palette.textContent = mode === 'mono' ? 'Monochrome' : mode.charAt(0).toUpperCase() + mode.slice(1);
+    }
+    showPalette(saved);
     radios.forEach(r => {
         r.checked = (r.value === saved);
         r.addEventListener('change', () => {
             if (r.value === 'default') document.documentElement.removeAttribute('data-cb');
             else document.documentElement.setAttribute('data-cb', r.value);
             try { localStorage.setItem('econsave_cb', r.value); } catch (e) {}
+            showPalette(r.value);
             const note = document.getElementById('cb-saved');
             if (note) note.textContent = 'Saved on this device.';
         });

@@ -10,6 +10,7 @@ $favoriteCount = count(favorites_raw());
 $shoppingAllowed = can_buy($role);
 $homePath = role_home($role);
 $homeLabel = $role === 'customer' ? 'Home' : panel_name($role);
+$authPath = $currentUser ? '/auth/logout' : '/auth/login';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -33,7 +34,6 @@ $homeLabel = $role === 'customer' ? 'Home' : panel_name($role);
         .bar .user-menu { grid-column: 1 / -1; flex-basis: 100%; max-width: none; order: 4; }
         .menu-panel { position: static; visibility: visible; opacity: 1; transform: none; width: 100%; }
         .menu-panel, .menu-links { display: flex; flex-wrap: wrap; align-items: center; }
-        .menu-head { display: none; }
         .menu-foot { margin-left: auto; padding: 8px; border: 0; }
         @media (max-width: 860px) {
             .nav { grid-column: 1 / -1; margin: 0; }
@@ -89,40 +89,38 @@ $homeLabel = $role === 'customer' ? 'Home' : panel_name($role);
             <?php endif; ?>
         </nav>
         <?php endif; ?>
-            <div class="user-menu<?= $currentUser ? ' has-account' : '' ?>">
-                <button class="gear<?= $currentUser ? ' account-control' : '' ?>" id="user-menu-btn" type="button"
+            <div class="user-menu">
+                <button class="gear" id="user-menu-btn" type="button"
                         aria-label="<?= e($currentUser ? 'Account and settings for ' . $currentUser['name'] . ', ' . role_label($role) : 'Account and settings') ?>"
                         aria-expanded="false" aria-controls="user-menu-panel">
-                    <?php if ($currentUser): ?>
-                        <span class="avatar small" aria-hidden="true"><?= profile_visual($currentUser) ?></span>
-                        <span class="account-identity">
-                            <span class="account-name"><?= e($currentUser['name']) ?></span>
-                            <span class="account-role"><?= e(role_label($role)) ?></span>
-                        </span>
-                    <?php endif; ?>
                     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
                 </button>
-                <div class="menu-panel" id="user-menu-panel" role="region" aria-labelledby="user-menu-title">
-                    <div class="menu-head">
-                        <strong id="user-menu-title">Settings</strong>
-                    </div>
+                <div class="menu-panel" id="user-menu-panel" role="region" aria-labelledby="user-menu-btn">
+                    <?php if ($currentUser): ?>
+                        <div class="menu-account">
+                            <span class="avatar small" aria-hidden="true"><?= profile_visual($currentUser) ?></span>
+                            <span class="account-identity">
+                                <span class="account-name"><?= e($currentUser['name']) ?></span>
+                                <span class="account-role"><?= e(role_label($role)) ?></span>
+                            </span>
+                        </div>
+                    <?php endif; ?>
                     <div class="menu-links">
-                        <?php if ($currentUser): ?>
-                            <?php foreach (menu_links($role) as $link): ?>
-                                <a href="<?= BASE_URL . e($link[1]) ?>"><?= e($link[0]) ?></a>
-                            <?php endforeach; ?>
-                            <a href="<?= BASE_URL ?>/auth/forgot" <?= $view === 'auth/forgot' ? 'aria-current="page"' : '' ?>>Password recovery</a>
-                        <?php else: ?>
-                            <a href="<?= BASE_URL ?>/settings" <?= $navPage === 'settings' ? 'aria-current="page"' : '' ?>>Theme</a>
-                            <a href="<?= BASE_URL ?>/vendor/apply" <?= $view === 'vendor/apply' ? 'aria-current="page"' : '' ?>>Become a vendor</a>
-                        <?php endif; ?>
+                        <?php foreach (menu_links($currentUser ? $role : null) as [$menuLabel, $menuPath]): ?>
+                            <a href="<?= BASE_URL . e($menuPath) ?>" <?= in_array('/' . $view, [$menuPath, $menuPath . '/index'], true) ? 'aria-current="page"' : '' ?>>
+                                <?= menu_icon($menuPath) ?>
+                                <span><?= e($menuLabel) ?></span>
+                                <?php if ($menuPath === '/settings'): ?>
+                                    <span class="menu-palette">Default</span>
+                                <?php endif; ?>
+                            </a>
+                        <?php endforeach; ?>
                     </div>
                     <div class="menu-foot">
-                        <?php if ($currentUser): ?>
-                            <a class="btn-small" href="<?= BASE_URL ?>/auth/logout">Log out</a>
-                        <?php else: ?>
-                            <a class="btn-small" href="<?= BASE_URL ?>/auth/login" <?= $view === 'auth/index' ? 'aria-current="page"' : '' ?>>Login</a>
-                        <?php endif; ?>
+                        <a href="<?= BASE_URL . $authPath ?>" <?= !$currentUser && $view === 'auth/index' ? 'aria-current="page"' : '' ?>>
+                            <?= menu_icon($authPath) ?>
+                            <?= $currentUser ? 'Log out' : 'Log in' ?>
+                        </a>
                     </div>
                 </div>
             </div>
