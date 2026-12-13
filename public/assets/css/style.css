@@ -202,9 +202,9 @@ body[data-role="admin"] .user-menu { margin-left: auto; }
 .home-intro .btn { margin: 0; padding: 11px 18px; }
 .home-intro .btn span { margin-left: 6px; }
 .home-hero img { width: 100%; min-width: 0; height: 0; min-height: 100%; object-fit: cover; object-position: 50% 55%; }
-.explore { position: relative; margin-block: 28px; }
+.explore { margin-block: 28px; }
 .explore h2, .arrivals .section-head h2 { font: 500 clamp(1.4rem, 2.6vw, 2rem)/1.2 Georgia, serif; letter-spacing: -.025em; }
-.explore h2 { padding-right: 108px; margin: 0 0 14px; line-height: 44px; }
+.explore h2 { margin: 0 0 14px; }
 .category-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
 .category-grid a {
     display: flex; align-items: center; gap: 10px; padding: 6px; border: 1px solid var(--line); border-radius: 9px;
@@ -220,25 +220,6 @@ body[data-role="admin"] .user-menu { margin-left: auto; }
 .shopping-empty .category-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .shopping-empty .category-grid a { background: var(--paper); }
 .category-grid img, .category-grid span { display: grid; place-items: center; width: 50px; height: 50px; flex: none; border-radius: 6px; font-size: 1.6rem; }
-.category-map summary, .arrivals .link-btn {
-    color: var(--primary); font-weight: 600; font-size: .93rem; min-height: 44px; line-height: 44px; cursor: pointer;
-    text-decoration: none;
-}
-.category-map summary { position: absolute; top: 0; right: 0; }
-.category-map summary:hover, .arrivals .link-btn:hover { text-decoration: underline; text-underline-offset: 3px; }
-.stage { position: relative; width: 100%; max-width: 960px; min-height: 290px; margin: 20px auto 0; border-radius: 14px; overflow: hidden; aspect-ratio: 1000 / 560; background: var(--tint); }
-.stage-img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.bubble {
-    position: absolute; transform: translate(-50%, -50%);
-    width: clamp(74px, 11vw, 112px); aspect-ratio: 1; border-radius: 50%;
-    background: #fff; border: 1px solid var(--primary);
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    text-decoration: none; text-align: center; padding: 4px;
-    transition: background .2s, border-color .2s;
-}
-.bubble:hover, .bubble:focus-visible { background: var(--tint); border-color: var(--ink); }
-.bubble-icon { font-size: clamp(1.2rem, 3vw, 2rem); line-height: 1; }
-.bubble-label { font-size: clamp(.69rem, 1.4vw, .85rem); font-weight: 600; line-height: 1.15; margin-top: 3px; overflow-wrap: anywhere; }
 .promises { padding: 32px 0; border-top: 1px solid var(--line); }
 .promises h2 { font-size: 1.1rem; }
 .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 32px; }
@@ -713,7 +694,8 @@ a.chip:hover { border-color: var(--primary); }
 .section-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
 .section-head h2 { margin: 0; font-size: 1.6rem; }
 .arrivals { padding-top: 0; }
-.arrivals .link-btn { padding-right: 0; }
+.arrivals .section-head { flex-wrap: wrap; }
+.arrivals .btn-ghost { margin: 0; min-height: 44px; padding: 9px 16px; font-size: .93rem; }
 
 /* ---------- Delivery addresses ---------- */
 .box-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
@@ -768,8 +750,7 @@ a.chip:hover { border-color: var(--primary); }
     .home-intro .btn span { margin-left: 0; }
     .explore { margin-block: 17px; }
     .explore h2, .arrivals .section-head { margin-bottom: 6px; }
-    .explore h2 { padding-right: 88px; }
-    .category-map summary, .arrivals .link-btn { font-size: .82rem; }
+    .arrivals .btn-ghost { padding-inline: 10px; font-size: .85rem; }
     .category-grid { gap: 6px; }
     .category-grid a { flex-direction: column; justify-content: center; text-align: center; font-size: .8rem; padding: 7px 2px; gap: 5px; }
     .category-grid img, .category-grid span { width: 38px; height: 38px; }

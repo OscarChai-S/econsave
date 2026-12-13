@@ -72,10 +72,7 @@ function registration_send(&$state, $id, &$draft) {
     }
     $state['requests'][] = ['registration_id' => $id, 'requester_hash' => $requester, 'email_hash' => $emailHash, 'created_at' => $now];
     $token = bin2hex(random_bytes(32));
-    $body = "Verify your email within 30 minutes to finish creating your Econsave account:\n\n"
-        . PASSWORD_RESET_ORIGIN . '/account/verify?token=' . $token
-        . "\n\nYour account is created only after you confirm this link. If you did not request this, ignore it.";
-    if (!app_send_mail($draft['email'], 'Verify your Econsave email', $body)) {
+    if (!verification_send_email($draft['email'], $token)) {
         return 'Could not send the verification email. Your account has not been created. Please try again later.';
     }
     $draft['token_hash'] = hash('sha256', $token);

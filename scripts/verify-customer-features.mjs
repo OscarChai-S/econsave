@@ -174,7 +174,7 @@ try {
     const applicationPath = phpRun('require getenv("ECONSAVE_APP_CONFIG"); echo parse_url(BASE_URL, PHP_URL_PATH);');
     assert.match(applicationPath, /^\/[a-z0-9/_-]+$/i);
     base = `http://127.0.0.1:${port}${applicationPath}`;
-    environment.ECONSAVE_PUBLIC_URL = base;
+    environment.ECONSAVE_PUBLIC_URL = 'http://localhost/econsave/';
     const router = path.join(temporary, 'router.php');
     writeFileSync(router, `<?php
 $requestPath = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
@@ -225,6 +225,15 @@ require $public . '/index.php';`);
         && (await registered.request('/order/checkout')).headers.get('location').includes('/auth/login'), 'pending registration does not grant an authenticated customer session');
     check((await registered.request('/account/verification')).text.includes('during signup'), 'signup explains the one-time email requirement');
     const token = latestToken('Verify your', email);
+    function checkVerificationLinks(recipient, expectedToken) {
+        const body = captures().filter(message => message.to === recipient).at(-1).body;
+        const path = '/account/verify?token=' + expectedToken;
+        assert.deepEqual(body.match(/https?:\/\/\S+/g), [
+            'https://2013assignment.tailded2c7.ts.net/econsave' + path,
+            'http://localhost/econsave' + path,
+        ]);
+    }
+    checkVerificationLinks(email, token);
     check(token?.length === 64 && staged.token_hash === createHash('sha256').update(token).digest('hex')
         && query('SELECT * FROM email_verification_tokens').length === 0,
         'signup token is hashed in private staging without creating database token records');
@@ -274,6 +283,7 @@ require $public . '/index.php';`);
     await registered.request('/account/verification', {});
     check(captures().length === cappedMessages, 'sixth hourly signup verification request sends no additional message');
     const replacement = latestToken('Verify your', signupEmail);
+    checkVerificationLinks(signupEmail, replacement);
     query("CREATE TRIGGER qa_registration_audit_failure BEFORE INSERT ON account_security_events FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Signup audit fixture rejection'");
     try {
         check((await verifyLink(guest, replacement)).text.includes('invalid, expired or already used')
@@ -383,6 +393,9 @@ require getenv("ECONSAVE_PUBLIC_DIR") . "/index.php";`;
     await recovery.request('/auth/forgot');
     const forgot = await recovery.request('/auth/forgot', { email: changedEmail });
     const resetToken = latestToken('Reset your', changedEmail);
+    assert.deepEqual(captures().at(-1).body.match(/https?:\/\/\S+/g), [
+        'http://localhost/econsave/auth/reset?token=' + resetToken,
+    ]);
     check(forgot.text.includes('If an eligible account matches') && resetToken, 'password recovery reuses the same local delivery component');
     const finalEmail = `final${suffix}@econsave.test`;
     await registered.request('/account/verification', { action: 'email', email: finalEmail, current_password: password });

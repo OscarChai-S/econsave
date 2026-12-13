@@ -29,7 +29,13 @@ Reload signup after saving the settings and request a fresh verification email. 
 | `ECONSAVE_GMAIL_APP_PASSWORD` | Google App Password; overrides the private `app_password` |
 | `ECONSAVE_GMAIL_CONFIG` | Optional absolute path to a private JSON configuration file |
 | `ECONSAVE_MAIL_FROM` | Optional sender override; must match the Gmail sending account |
-| `ECONSAVE_PUBLIC_URL` | Canonical URL used in links; HTTPS is required outside loopback |
+| `ECONSAVE_PUBLIC_URL` | Canonical application URL for account emails. HTTPS is required outside loopback. |
+
+### Signup from another device
+
+With the default `http://localhost/econsave` or `https://2013assignment.tailded2c7.ts.net/econsave/` as the canonical URL, signup and resend emails include both addresses. On a phone or another computer, use the HTTPS link. Use localhost only on the computer running the signup server. Select **Verify email address** once within 30 minutes. Both links use the same single-use token.
+
+Both addresses must reach the same application, pending registration storage and database. A signup on an independent local checkout cannot be confirmed on another server. For a hosted demo, deploy the updated code and start signup on the hosted site. A different canonical URL gets only its own verification link. Password reset emails always use the canonical URL alone.
 
 The JSON file's `mail_mode` takes precedence over `storage/local-config.php`; environment settings take precedence over both files. Remove an old explicit mail-mode or sender environment override if it conflicts with Gmail. Environment changes require restarting the relevant PHP runtime.
 
@@ -51,7 +57,7 @@ To send a harmless probe, add an email address you control:
 C:\xampp\php\php.exe scripts/check-reset-mail.php controlled-recipient@example.com
 ```
 
-The probe creates no account or reset token. After Gmail accepts a message for processing, check the controlled inbox and Spam folder for receipt. Submit a new signup using the controlled address and verify that the customer account appears only after confirming the received link. Request a password reset for that account, complete it using the received link, sign in with the new password and verify that the reset link cannot be reused. If the canonical URL uses `localhost`, open the links on the XAMPP host.
+The probe creates no account or reset token. After Gmail accepts a message for processing, check the controlled inbox and Spam folder for receipt. Submit a new signup using the controlled address and verify that the customer account appears only after confirming the received link. Request a password reset for that account, complete it using the received link, sign in with the new password and verify that the reset link cannot be reused. If the canonical URL uses `localhost`, open the reset link on the XAMPP host.
 
 If the probe fails, check the sending address, App Password and whether an explicit environment override selects another mode. If the Google account password changes, generate a replacement App Password. Check that outbound port 587 is reachable and that PHP's certificate trust store is configured. Transport logs contain a generic failure with numeric cURL/SMTP codes and omit credentials and recipient addresses.
 

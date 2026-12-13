@@ -3,6 +3,22 @@
 require_once APP_PATH . '/core/mail.php';
 require_once APP_PATH . '/core/registration.php';
 
+function verification_send_email($email, $token) {
+    $path = '/account/verify?token=' . $token;
+    // Only pair the project's two known addresses. Other deployments keep their configured URL.
+    if (in_array(PASSWORD_RESET_ORIGIN, [LOCAL_APP_URL, HOSTED_APP_URL], true)) {
+        $links = "Choose one link and select Verify email address within 30 minutes.\n\n"
+            . "Phone or another device:\n" . HOSTED_APP_URL . $path
+            . "\n\nComputer running Econsave (localhost):\n" . LOCAL_APP_URL . $path;
+    } else {
+        $links = "Open this link and select Verify email address within 30 minutes.\n\n"
+            . PASSWORD_RESET_ORIGIN . $path;
+    }
+    $body = "Finish creating your Econsave account.\n\n" . $links
+        . "\n\nYou only need to verify once. If you did not sign up, ignore this email.";
+    return app_send_mail($email, 'Verify your Econsave email', $body);
+}
+
 function verification_issue($userId) {
     if (mail_problem() !== null || !db_begin()) return false;
     $rows = db_query('SELECT * FROM users WHERE id = ? FOR UPDATE', 'i', [(int)$userId]);
@@ -22,7 +38,7 @@ function verification_issue($userId) {
     $ok = db_query('UPDATE email_verification_tokens SET used_at = UTC_TIMESTAMP() WHERE user_id = ? AND used_at IS NULL', 'i', [(int)$userId])
         && db_query('INSERT INTO email_verification_tokens (user_id, email_hash, requester_hash, token_hash, expires_at) VALUES (?, ?, ?, ?, UTC_TIMESTAMP() + INTERVAL 30 MINUTE)', 'isss', [(int)$userId, hash('sha256', strtolower($user['email'])), $requester, $hash]);
     if (!$ok || !db_commit()) { db_rollback(); return false; }
-    $accepted = app_send_mail($user['email'], 'Verify your Econsave email', "Verify your email within 30 minutes to finish creating your Econsave account:\n\n" . PASSWORD_RESET_ORIGIN . '/account/verify?token=' . $token . "\n\nThis link can be used once. Email verification is only required when creating your account. If you did not request this, ignore it.");
+    $accepted = verification_send_email($user['email'], $token);
     if (!$accepted) db_query('UPDATE email_verification_tokens SET used_at = UTC_TIMESTAMP() WHERE token_hash = ?', 's', [$hash]);
     return $accepted;
 }

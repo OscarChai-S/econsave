@@ -27,7 +27,9 @@ define('REGISTRATION_STORAGE', getenv('ECONSAVE_REGISTRATION_STORAGE') ?: dirnam
 define('ORDER_PDF_LIBRARY', getenv('ECONSAVE_TCPDF_PATH') ?: ($localConfig['tcpdf_path'] ?? dirname(dirname(php_ini_loaded_file() ?: PHP_BINARY)) . '/phpMyAdmin/vendor/tecnickcom/tcpdf/tcpdf.php'));
 
 define('PASSWORD_RESET_MAIL_ENABLED', getenv('ECONSAVE_RESET_MAIL_ENABLED') === '1');
-define('PASSWORD_RESET_ORIGIN', rtrim(getenv('ECONSAVE_PUBLIC_URL') ?: 'http://localhost/econsave', '/'));
+define('LOCAL_APP_URL', 'http://localhost/econsave');
+define('HOSTED_APP_URL', 'https://2013assignment.tailded2c7.ts.net/econsave');
+define('PASSWORD_RESET_ORIGIN', rtrim(getenv('ECONSAVE_PUBLIC_URL') ?: LOCAL_APP_URL, '/'));
 define('PASSWORD_RESET_FROM', getenv('ECONSAVE_MAIL_FROM') ?: (MAIL_MODE === 'gmail' ? GMAIL_USERNAME : ($localConfig['mail_from'] ?? '')));
 define('ADMIN_NOTIFICATION_EMAIL', getenv('ECONSAVE_ADMIN_NOTIFICATION_EMAIL') ?: '');
 define('OWNER_ADMIN_ID', (int)(getenv('ECONSAVE_OWNER_ADMIN_ID') ?: 0));

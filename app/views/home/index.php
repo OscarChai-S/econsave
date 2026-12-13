@@ -11,21 +11,6 @@
 <section class="wrap explore" id="categories" aria-labelledby="categories-title">
     <h2 id="categories-title">Shop by category</h2>
     <?php require APP_PATH . '/views/partials/category_links.php'; ?>
-    <details class="category-map">
-        <summary>Shop map</summary>
-        <div class="stage">
-            <img class="stage-img" src="<?= BASE_URL ?>/assets/images/shop-placeholder.svg"
-                 alt="" loading="lazy">
-            <?php foreach ($categories as $c): ?>
-                <a class="bubble"
-                   href="<?= BASE_URL ?>/shop?category=<?= e(rawurlencode($c['slug'])) ?>"
-                   style="top: <?= (int)$c['top'] ?>%; left: <?= (int)$c['left'] ?>%;">
-                    <span class="bubble-icon" aria-hidden="true"><?= e($c['icon']) ?></span>
-                    <span class="bubble-label"><?= e($c['name']) ?></span>
-                </a>
-            <?php endforeach; ?>
-        </div>
-    </details>
 </section>
 <?php endif; ?>
 
@@ -34,7 +19,7 @@
     <div class="wrap">
         <div class="section-head">
             <h2>New arrivals</h2>
-            <a class="link-btn" href="<?= BASE_URL ?>/shop">View all products <span aria-hidden="true">→</span></a>
+            <a class="btn btn-ghost" href="<?= BASE_URL ?>/shop">View all products</a>
         </div>
         <div class="product-grid">
             <?php foreach ($arrivals as $p): require APP_PATH . '/views/partials/product_card.php'; endforeach; ?>

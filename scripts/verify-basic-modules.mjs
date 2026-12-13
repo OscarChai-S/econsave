@@ -357,6 +357,9 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
     check(query('SELECT * FROM users WHERE email = ?', [email]).length === 0, 'member is not saved before email confirmation');
     const signupToken = messages.at(-1)?.match(/account\/verify\?token=([a-f0-9]{64})/)?.[1];
     assert.ok(signupToken, 'registration sends a signup verification link');
+    check(messages.at(-1).includes(base + '/account/verify?token=' + signupToken)
+        && messages.at(-1).match(/account\/verify\?token=/g).length === 1,
+        'a custom application URL keeps its own single verification link');
     await member.request(`/account/verify?token=${signupToken}`);
     await member.request('/account/verify');
     check((await member.request('/account/verify', {})).text.includes('Email verified.'), 'member completes signup verification before login');
