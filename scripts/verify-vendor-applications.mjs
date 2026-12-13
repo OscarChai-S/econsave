@@ -161,9 +161,15 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
         'guest opens the dedicated application page without a login redirect');
     check(!/name="(?:password|username|confirm_password)"/.test(form.text),
         'vendor application asks for business contacts without account credentials');
-    check((await guest.request('/auth/login')).text.includes('/vendor/apply')
-        && (await guest.request('/auth/register')).text.includes('without creating a customer account'),
-    'login and customer registration link to the public vendor page');
+    const login = await guest.request('/auth/login');
+    const signup = await guest.request('/auth/register');
+    const loginForm = login.text.match(/<form\b[^>]*\sdata-mode="login"[^>]*>([\s\S]*?)<\/form>/)?.[1] ?? '';
+    const guestMenu = signup.text.match(/<div\b[^>]*\sid="user-menu-panel"[^>]*>[\s\S]*?<div class="menu-links">([\s\S]*?)<\/div>/)?.[1] ?? '';
+    const vendorLink = /<a\b[^>]*\shref="[^"]*\/vendor\/apply"[^>]*>\s*Become a vendor\s*<\/a>/;
+    check(login.status === 200 && login.text.includes('data-active="login"') && vendorLink.test(loginForm),
+        'the login form links guests to the public vendor application');
+    check(signup.status === 200 && signup.text.includes('data-active="register"') && vendorLink.test(guestMenu),
+        'the guest header menu links to the public vendor application from signup');
     const applicationData = {
         store_name: 'Guest Application Store', business_reg_no: '203001000002',
         contact_name: 'Guest Owner', contact_phone: '+60 11-2345 6789',

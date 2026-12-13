@@ -5,8 +5,8 @@
     "start_url": "/econsave/",
     "scope": "/econsave/",
     "display": "standalone",
-    "theme_color": "#1f4d3a",
-    "background_color": "#f8fbf4",
+    "theme_color": "#3c785f",
+    "background_color": "#ffffff",
     "icons": [
         {
             "src": "assets/images/app-icon-192.png",
