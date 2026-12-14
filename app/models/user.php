@@ -3,20 +3,15 @@
 // Most functions return the data, null if nothing was found, or false if the database failed.
 
 function user_find_by_email($email) {
-    $rows = db_query("SELECT * FROM users WHERE email = ? AND role = 'customer' LIMIT 1", 's', [$email]);
-    if ($rows === false) return false;
-    return $rows[0] ?? null;
+    return db_first("SELECT * FROM users WHERE email = ? AND role = 'customer' LIMIT 1", 's', [$email]);
 }
 
 function user_find($id) {
-    $rows = db_query('SELECT * FROM users WHERE id = ? LIMIT 1', 'i', [(int)$id]);
-    if ($rows === false) return false;
-    return $rows[0] ?? null;
+    return db_first('SELECT * FROM users WHERE id = ? LIMIT 1', 'i', [(int)$id]);
 }
 
 function user_find_by_username($username) {
-    $rows = db_query('SELECT * FROM users WHERE username = ? LIMIT 1', 's', [strtolower(trim($username))]);
-    return $rows === false ? false : ($rows[0] ?? null);
+    return db_first('SELECT * FROM users WHERE username = ? LIMIT 1', 's', [strtolower(trim($username))]);
 }
 
 function user_find_for_login($identifier) {
@@ -57,12 +52,12 @@ function user_update_profile($id, $name, $phone) {
 
 function user_replace_photo($id, $photo) {
     if (!db_begin()) return [false, null];
-    $rows = db_query('SELECT profile_photo FROM users WHERE id = ? FOR UPDATE', 'i', [(int)$id]);
-    if (!$rows || !db_query('UPDATE users SET profile_photo = ? WHERE id = ?', 'si', [$photo, (int)$id]) || !db_commit()) {
+    $user = db_first('SELECT profile_photo FROM users WHERE id = ? FOR UPDATE', 'i', [(int)$id]);
+    if (!$user || !db_query('UPDATE users SET profile_photo = ? WHERE id = ?', 'si', [$photo, (int)$id]) || !db_commit()) {
         db_rollback();
         return [false, null];
     }
-    return [true, $rows[0]['profile_photo']];
+    return [true, $user['profile_photo']];
 }
 
 function user_set_password($id, $hash) {
@@ -70,8 +65,7 @@ function user_set_password($id, $hash) {
 }
 
 function user_count_by_role($role) {
-    $rows = db_query('SELECT COUNT(*) AS n FROM users WHERE role = ?', 's', [$role]);
-    return $rows === false ? false : (int)$rows[0]['n'];
+    return db_count('SELECT COUNT(*) AS n FROM users WHERE role = ?', 's', [$role]);
 }
 
 // Changes a customer, staff or admin account to another of those roles. Vendors are managed on the Vendors page.

@@ -4,11 +4,7 @@
         <div class="console-main">
             <div class="console-head"><div><h1>Today's desk</h1><p class="sub">Orders to prepare and stock to watch.</p></div>
                 <a class="btn" href="<?= BASE_URL ?>/staff/orders">Open fulfilment board</a></div>
-            <div class="stats">
-                <?php foreach ($stats as $label => $value): ?>
-                    <div class="stat"><span><?= e($label) ?></span><strong><?= e($value) ?></strong></div>
-                <?php endforeach; ?>
-            </div>
+            <?php require APP_PATH . '/views/partials/dashboard_stats.php'; ?>
             <div class="two-col even">
                 <div class="box">
                     <h2>Order queue</h2>

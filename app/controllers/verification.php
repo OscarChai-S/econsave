@@ -19,9 +19,9 @@ function verification_index() {
         if ($staged) {
             $error = registration_request($_SESSION['registration_id'],
                 post_str('action') === 'email' ? strtolower(post_str('email')) : null,
-                is_string($_POST['current_password'] ?? null) ? $_POST['current_password'] : '');
+                post_raw('current_password'));
         } elseif (post_str('action') === 'email') {
-            $error = verification_change_email($userId, strtolower(post_str('email')), is_string($_POST['current_password'] ?? null) ? $_POST['current_password'] : '');
+            $error = verification_change_email($userId, strtolower(post_str('email')), post_raw('current_password'));
             if (!$error && $registration && !verification_issue($userId)) $error = 'Could not send the verification email. Wait 60 seconds between requests and check email delivery settings.';
         } elseif ($registration) {
             if (!verification_issue($userId)) $error = 'Could not send the verification email. Wait 60 seconds between requests and check email delivery settings.';

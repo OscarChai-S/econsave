@@ -7,30 +7,25 @@ function address_list($userId) {
 }
 
 function address_find($id, $userId) {
-    $rows = db_query('SELECT * FROM addresses WHERE id = ? AND user_id = ? LIMIT 1', 'ii', [(int)$id, (int)$userId]);
-    if ($rows === false) return false;
-    return $rows[0] ?? null;
+    return db_first('SELECT * FROM addresses WHERE id = ? AND user_id = ? LIMIT 1', 'ii', [(int)$id, (int)$userId]);
 }
 
 // The address used for delivery (null if the person has none saved yet).
 function address_default($userId) {
-    $rows = db_query('SELECT * FROM addresses WHERE user_id = ? AND is_default = 1 LIMIT 1', 'i', [(int)$userId]);
-    if ($rows === false) return false;
-    return $rows[0] ?? null;
+    return db_first('SELECT * FROM addresses WHERE user_id = ? AND is_default = 1 LIMIT 1', 'i', [(int)$userId]);
 }
 
 function address_count($userId) {
-    $rows = db_query('SELECT COUNT(*) AS n FROM addresses WHERE user_id = ?', 'i', [(int)$userId]);
-    return $rows === false ? false : (int)$rows[0]['n'];
+    return db_count('SELECT COUNT(*) AS n FROM addresses WHERE user_id = ?', 'i', [(int)$userId]);
 }
 
 // Checks the form fields. Returns an array of error messages (empty when everything is fine).
 function address_validate($a) {
     $errors = [];
-    $phone = preg_replace('/[\s-]/', '', $a['phone']);
+    $phone = normalize_phone($a['phone']);
     if (!preg_match('/^.{1,30}$/su', $a['label']))                          $errors['label'] = 'Give it a short name, like Home or Office.';
-    if (!preg_match('/^\p{L}[\p{L}\s.\'-]{1,59}$/u', $a['recipient']))      $errors['recipient'] = 'Enter the name of the person receiving the order.';
-    if (!preg_match('/^(\+?60|0)1\d{8,9}$/', $phone))                       $errors['phone'] = 'Enter a valid Malaysian mobile number.';
+    if (!valid_person_name($a['recipient']))                               $errors['recipient'] = 'Enter the name of the person receiving the order.';
+    if ($error = phone_validation_error($phone))                            $errors['phone'] = $error;
     if (!preg_match('/^.{5,160}$/su', $a['line']))                          $errors['line'] = 'Enter the street address (5 to 160 characters).';
     if (!preg_match('/^[\p{L}\s.\'-]{2,40}$/u', $a['city']))                $errors['city'] = 'Enter the city.';
     if (!preg_match('/^\d{5}$/', $a['postcode']))                           $errors['postcode'] = 'Enter a 5-digit postcode.';

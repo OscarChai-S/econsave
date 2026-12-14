@@ -1,8 +1,7 @@
 <?php
 
 function application_for_customer($userId, $lock = false) {
-    $rows = db_query('SELECT * FROM vendor_applications WHERE applicant_user_id = ?' . ($lock ? ' FOR UPDATE' : ''), 'i', [$userId]);
-    return $rows === false ? false : ($rows[0] ?? null);
+    return db_first('SELECT * FROM vendor_applications WHERE applicant_user_id = ?' . ($lock ? ' FOR UPDATE' : ''), 'i', [$userId]);
 }
 
 function application_for_visitor($lock = false) {
@@ -11,8 +10,7 @@ function application_for_visitor($lock = false) {
     }
     $applicationId = $_SESSION['vendor_application_id'] ?? null;
     if (!is_int($applicationId) || $applicationId < 1) return null;
-    $rows = db_query('SELECT * FROM vendor_applications WHERE id = ? AND applicant_user_id IS NULL' . ($lock ? ' FOR UPDATE' : ''), 'i', [$applicationId]);
-    return $rows === false ? false : ($rows[0] ?? null);
+    return db_first('SELECT * FROM vendor_applications WHERE id = ? AND applicant_user_id IS NULL' . ($lock ? ' FOR UPDATE' : ''), 'i', [$applicationId]);
 }
 
 function application_submission_error() {
@@ -21,16 +19,15 @@ function application_submission_error() {
         ON DUPLICATE KEY UPDATE submissions = IF(window_started_at <= UTC_TIMESTAMP() - INTERVAL 1 HOUR, 1, submissions + 1),
         window_started_at = IF(window_started_at <= UTC_TIMESTAMP() - INTERVAL 1 HOUR, UTC_TIMESTAMP(), window_started_at)', 's', [$requester]);
     if (!$ok) return 'Applications are temporarily unavailable.';
-    $limits = db_query('SELECT submissions FROM vendor_application_limits WHERE requester_hash = ?', 's', [$requester]);
-    if (!$limits) return 'Applications are temporarily unavailable.';
-    return (int)$limits[0]['submissions'] > 5 ? 'Too many applications have been submitted from this connection. Please try again in an hour or contact support.' : null;
+    $limit = db_first('SELECT submissions FROM vendor_application_limits WHERE requester_hash = ?', 's', [$requester]);
+    if (!$limit) return 'Applications are temporarily unavailable.';
+    return (int)$limit['submissions'] > 5 ? 'Too many applications have been submitted from this connection. Please try again in an hour or contact support.' : null;
 }
 
 function application_save($userId, $data) {
     if (!db_begin()) return 'Applications are temporarily unavailable.';
     if ($userId !== null) {
-        $customers = db_query('SELECT * FROM users WHERE id = ? FOR UPDATE', 'i', [$userId]);
-        $customer = $customers[0] ?? null;
+        $customer = db_first('SELECT * FROM users WHERE id = ? FOR UPDATE', 'i', [$userId]);
         if (!$customer || $customer['role'] !== 'customer' || $customer['status'] !== 'active') {
             db_rollback();
             return 'Your application could not be submitted. Please contact support.';

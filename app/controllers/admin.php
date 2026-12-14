@@ -22,7 +22,7 @@ function admin_index() {
 
 function admin_products() {
     require_role(['admin']);
-    $q = (isset($_GET['q']) && is_string($_GET['q'])) ? trim($_GET['q']) : '';
+    $q = get_str('q');
     $products = product_list(['statuses' => ['live', 'pending', 'rejected', 'draft', 'archived'], 'q' => $q]);
     if ($products === false) db_fail();
     render('admin/products', ['title' => 'Manage products', 'products' => $products, 'q' => $q]);
@@ -107,11 +107,11 @@ function admin_users() {
         $old['full_name'] = post_str('full_name');
         $old['username'] = strtolower(post_str('username'));
         $old['contact_email'] = strtolower(post_str('contact_email'));
-        $old['phone'] = preg_replace('/[\s-]/', '', post_str('phone'));
+        $old['phone'] = normalize_phone(post_str('phone'));
         $old['delivery_method'] = post_str('delivery_method');
         $old['contact_verified'] = post_str('contact_verified') === '1';
         $old['role']      = (post_str('role') === 'admin') ? 'admin' : 'staff';
-        $password = is_string($_POST['admin_password'] ?? null) ? $_POST['admin_password'] : '';
+        $password = post_raw('admin_password');
         $errors = account_internal_errors($old);
         if (!$errors) {
             $result = account_provision($old, $old['role'], $password);
@@ -124,8 +124,8 @@ function admin_users() {
         }
     }
 
-    $q = (isset($_GET['q']) && is_string($_GET['q'])) ? trim($_GET['q']) : '';
-    $roleFilter = (isset($_GET['role']) && is_string($_GET['role'])) ? $_GET['role'] : '';
+    $q = get_str('q');
+    $roleFilter = $_GET['role'] ?? '';
     if (!in_array($roleFilter, ['customer', 'vendor', 'staff', 'admin'], true)) $roleFilter = '';
     $users  = user_search($q, $roleFilter);
     $counts = user_role_counts();
@@ -197,7 +197,7 @@ function admin_user_role() {
         notice($user['full_name'] . ' is already ' . role_label($role) . '.');
         redirect('/admin/users');
     }
-    $password = is_string($_POST['admin_password'] ?? null) ? $_POST['admin_password'] : '';
+    $password = post_raw('admin_password');
     $error = account_admin_mutate($id, 'role', $role, null, $password);
     notice($error ?: $user['full_name'] . ' is now ' . role_label($role) . '.', $error ? 'error' : 'ok');
     redirect('/admin/users');

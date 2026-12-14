@@ -30,7 +30,7 @@
                                     <div class="actions">
                                         <a class="btn-outline" href="<?= BASE_URL ?>/admin/product/<?= (int)$p['id'] ?>" aria-label="Details for <?= e($p['name']) ?>">Details</a>
                                         <?php if ($p['status'] !== 'archived'): ?>
-                                            <form method="post" action="<?= BASE_URL ?>/admin/product_archive" class="inline" onsubmit="return confirm('Remove this product from the shop?');">
+                                            <form method="post" action="<?= BASE_URL ?>/admin/product_archive" class="inline" data-confirm-message="Remove this product from the shop?">
                                                 <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="id" value="<?= (int)$p['id'] ?>">
                                                 <input type="hidden" name="back" value="<?= e(current_path()) ?>">
                                                 <button type="submit" class="btn-outline danger">Remove</button>

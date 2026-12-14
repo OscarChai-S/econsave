@@ -9,7 +9,7 @@ function auth_page($tab, $data = []) {
 }
 
 function auth_login() {
-    if (get_str('next') !== '') $_SESSION['auth_next'] = safe_return_path(get_str('next'), '');
+    remember_auth_destination();
     if (!empty($_SESSION['user'])) redirect(auth_destination(true) ?: role_home($_SESSION['user']['role']));
     $flash = $_SESSION['flash'] ?? null;
     unset($_SESSION['flash']);
@@ -18,7 +18,7 @@ function auth_login() {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verify();
         $old['identifier'] = strtolower(post_str('identifier'));
-        $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
+        $password = post_raw('password');
         $identifierError = strpos($old['identifier'], '@') !== false
             ? email_validation_error($old['identifier']) : account_username_error($old['identifier']);
         if ($identifierError) $errors['identifier'] = $identifierError;
@@ -76,22 +76,22 @@ function auth_login() {
 }
 
 function auth_register() {
-    if (get_str('next') !== '') $_SESSION['auth_next'] = safe_return_path(get_str('next'), '');
+    remember_auth_destination();
     if (!empty($_SESSION['user'])) redirect(role_home($_SESSION['user']['role']));
     $errors = [];
     $old = ['username' => '', 'full_name' => '', 'email' => '', 'phone' => ''];
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verify();
-        foreach ($old as $key => $value) $old[$key] = post_str($key);
+        $old = post_fields(array_keys($old));
         $old['username'] = strtolower($old['username']);
         $old['email'] = strtolower($old['email']);
-        $phone = preg_replace('/[\s-]/', '', $old['phone']);
-        $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
-        $confirm = is_string($_POST['confirm_password'] ?? null) ? $_POST['confirm_password'] : '';
+        $phone = normalize_phone($old['phone']);
+        $password = post_raw('password');
+        $confirm = post_raw('confirm_password');
         if ($error = account_username_error($old['username'])) $errors['username'] = $error;
-        if (!preg_match('/^\p{L}[\p{L}\s.\'-]{1,59}$/u', $old['full_name'])) $errors['full_name'] = 'Enter your full name (2 to 60 letters).';
+        if (!valid_person_name($old['full_name'])) $errors['full_name'] = 'Enter your full name (2 to 60 letters).';
         if ($error = email_validation_error($old['email'])) $errors['email'] = $error;
-        if (!preg_match('/^(\+?60|0)1\d{8,9}$/', $phone)) $errors['phone'] = 'Enter a valid Malaysian mobile number, e.g. 012-345 6789.';
+        if ($error = phone_validation_error($phone, 'Enter a valid Malaysian mobile number, e.g. 012-345 6789.')) $errors['phone'] = $error;
         if ($error = account_password_error($password)) $errors['password'] = $error;
         if ($confirm === '' || $confirm !== $password) $errors['confirm_password'] = 'Passwords do not match.';
         if (!$errors) {
@@ -128,9 +128,9 @@ function auth_change_password() {
     $errors = [];
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verify();
-        $current = is_string($_POST['current_password'] ?? null) ? $_POST['current_password'] : '';
-        $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
-        $confirm = is_string($_POST['confirm_password'] ?? null) ? $_POST['confirm_password'] : '';
+        $current = post_raw('current_password');
+        $password = post_raw('password');
+        $confirm = post_raw('confirm_password');
         if ($password !== $confirm) $errors['form'] = 'Passwords do not match.';
         elseif ($error = account_change_password((int)$_SESSION['user']['id'], $current, $password)) $errors['form'] = $error;
         else {

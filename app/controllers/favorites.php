@@ -28,16 +28,8 @@ function favorites_update() {
             $message = $state === '1' ? $name . ' added to favorites.' : $name . ' removed from favorites.';
         }
     }
-    if (strpos($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') !== false) {
-        http_response_code($status);
-        header('Content-Type: application/json; charset=utf-8');
-        header('Cache-Control: no-store');
-        echo json_encode([
-            'ok' => $status < 400,
-            'message' => $message,
-            'favorites' => array_keys(favorites_raw()),
-        ]);
-        exit;
+    if (wants_json()) {
+        json_response($message, $status, ['favorites' => array_keys(favorites_raw())]);
     }
     notice($message, $status < 400 ? 'ok' : 'error');
     back_to('/favorites');

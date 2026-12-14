@@ -7,6 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
+import { verificationQuery } from './verification-database.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const php = process.env.ECONSAVE_PHP || 'C:\\xampp\\php\\php.exe';
@@ -37,32 +38,7 @@ function phpRun(code, input = '', overrides = {}) {
     return result.stdout;
 }
 
-function query(sql, parameters = [], mode = 'query') {
-    return JSON.parse(phpRun(`
-require getenv('ECONSAVE_APP_CONFIG');
-mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-$connection = new mysqli(DB_HOST, DB_USER, DB_PASS);
-$connection->set_charset('utf8mb4');
-$input = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
-if ($input['mode'] === 'script') {
-    $connection->multi_query($input['sql']);
-    do { if ($result = $connection->store_result()) $result->free(); }
-    while ($connection->more_results() && $connection->next_result());
-    echo json_encode(true);
-} else {
-    $connection->select_db(DB_NAME);
-    $statement = $connection->prepare($input['sql']);
-    $parameters = $input['parameters'];
-    if ($parameters) {
-        $types = '';
-        foreach ($parameters as $parameter) $types .= is_int($parameter) ? 'i' : 's';
-        $statement->bind_param($types, ...$parameters);
-    }
-    $statement->execute();
-    $result = $statement->get_result();
-    echo json_encode($result ? $result->fetch_all(MYSQLI_ASSOC) : ['id' => $statement->insert_id, 'affected' => $statement->affected_rows]);
-}`, JSON.stringify({ sql, parameters, mode })));
-}
+const query = verificationQuery(php, environment);
 
 function check(condition, label) {
     assert.ok(condition, label);

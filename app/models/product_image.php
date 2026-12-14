@@ -15,8 +15,8 @@ function product_images_revision($images) {
 function product_images_cleanup($filenames) {
     foreach (array_unique($filenames) as $filename) {
         if (!preg_match('/^[a-f0-9]{16,32}\.(jpg|png|webp)$/D', $filename)) continue;
-        $references = db_query('SELECT (SELECT COUNT(*) FROM products WHERE image = ?) + (SELECT COUNT(*) FROM product_images WHERE filename = ?) AS total', 'ss', [$filename, $filename]);
-        if ($references && (int)$references[0]['total'] === 0) @unlink(dirname(APP_PATH) . '/public/uploads/products/' . $filename);
+        $references = db_count('SELECT (SELECT COUNT(*) FROM products WHERE image = ?) + (SELECT COUNT(*) FROM product_images WHERE filename = ?) AS total', 'ss', [$filename, $filename]);
+        if ($references === 0) @unlink(dirname(APP_PATH) . '/public/uploads/products/' . $filename);
     }
 }
 
@@ -72,8 +72,7 @@ function product_save_images($product, $data, $actor) {
     if (!db_begin()) { product_images_cleanup($plan['new']); return false; }
     $ok = true;
     if ($product) {
-        $locked = db_query('SELECT * FROM products WHERE id = ? FOR UPDATE', 'i', [(int)$product['id']]);
-        $current = $locked[0] ?? null;
+        $current = db_first('SELECT * FROM products WHERE id = ? FOR UPDATE', 'i', [(int)$product['id']]);
         $images = $current ? product_images_for($current) : false;
         $ok = $images !== false && $current
             && (($actor['role'] === 'vendor' && (int)$current['vendor_id'] === (int)$actor['id']) || ($actor['role'] === 'admin' && $current['vendor_id'] === null))

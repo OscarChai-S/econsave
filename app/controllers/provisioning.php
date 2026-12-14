@@ -30,7 +30,7 @@ function provisioning_review() {
     post_only();
     $id = (int)post_str('id');
     $action = post_str('action');
-    $password = is_string($_POST['admin_password'] ?? null) ? $_POST['admin_password'] : '';
+    $password = post_raw('admin_password');
     if ($action === 'approve') {
         $data = ['username' => strtolower(post_str('username')), 'delivery_method' => post_str('delivery_method'),
             'contact_verified' => post_str('contact_verified') === '1', 'review_note' => post_str('review_note')];
@@ -74,7 +74,7 @@ function provisioning_request_review() {
     post_only();
     $id = (int)post_str('id');
     $reason = post_str('review_note');
-    $password = is_string($_POST['admin_password'] ?? null) ? $_POST['admin_password'] : '';
+    $password = post_raw('admin_password');
     if (post_str('action') === 'reset' && post_str('identity_verified') === '1') {
         $requests = db_query('SELECT target_user_id FROM account_recovery_requests WHERE id = ?', 'i', [$id]);
         $result = account_admin_reset((int)($requests[0]['target_user_id'] ?? 0), $password, $reason, $id);
@@ -94,7 +94,7 @@ function provisioning_request_review() {
 function provisioning_reset() {
     require_role(['admin']);
     post_only();
-    $password = is_string($_POST['admin_password'] ?? null) ? $_POST['admin_password'] : '';
+    $password = post_raw('admin_password');
     $result = post_str('identity_verified') === '1'
         ? account_admin_reset((int)post_str('id'), $password, post_str('review_note'), null, post_str('reset_guard'))
         : ['ok' => false, 'error' => 'Verify identity through an established contact before resetting.'];

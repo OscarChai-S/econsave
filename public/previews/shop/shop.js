@@ -24,7 +24,7 @@ categories.forEach((label, index) => {
     button.type = 'button';
     button.className = 'category';
     button.textContent = label;
-    button.addEventListener('click', () => {
+    $(button).on('click', () => {
         category = index;
         renderProducts();
     });
@@ -60,7 +60,7 @@ function renderProducts() {
         button.className = 'chip';
         button.textContent = `${label} ×`;
         button.setAttribute('aria-label', `Remove ${label} filter`);
-        button.addEventListener('click', () => {
+        $(button).on('click', () => {
             filters[key] = defaults[key];
             renderProducts();
             document.querySelector('#open-filters').focus();
@@ -101,12 +101,12 @@ function renderBasket() {
     document.querySelector('#basket-total').innerHTML = total ? `<span>Subtotal</span><span>${price(subtotal)}</span>` : '';
 }
 
-document.querySelector('#search-form').addEventListener('submit', event => {
+$('#search-form').on('submit', event => {
     event.preventDefault();
     renderProducts();
 });
-search.addEventListener('input', renderProducts);
-grid.addEventListener('click', event => {
+$(search).on('input', renderProducts);
+$(grid).on('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
     if (button.hasAttribute('data-clear')) {
@@ -125,7 +125,7 @@ grid.addEventListener('click', event => {
     button.animate([{ opacity: .65 }, { opacity: 1 }], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220 });
 });
 
-document.querySelector('#open-filters').addEventListener('click', () => {
+$('#open-filters').on('click', () => {
     fields.sort.value = filters.sort;
     fields.min.value = filters.min;
     fields.max.value = filters.max;
@@ -133,8 +133,8 @@ document.querySelector('#open-filters').addEventListener('click', () => {
     fields.max.setCustomValidity('');
     filterDialog.showModal();
 });
-filterForm.addEventListener('input', () => fields.max.setCustomValidity(''));
-filterForm.addEventListener('submit', event => {
+$(filterForm).on('input', () => fields.max.setCustomValidity(''));
+$(filterForm).on('submit', event => {
     event.preventDefault();
     if (fields.max.value !== '' && Number(fields.max.value) < Number(fields.min.value)) {
         fields.max.setCustomValidity('Maximum price must be at least the minimum price.');
@@ -145,14 +145,14 @@ filterForm.addEventListener('submit', event => {
     filterDialog.close();
     renderProducts();
 });
-document.querySelector('#reset-filters').addEventListener('click', () => {
+$('#reset-filters').on('click', () => {
     filterForm.reset();
     fields.max.setCustomValidity('');
     fields.sort.focus();
 });
 
-basketButton.addEventListener('click', () => basketDialog.showModal());
-basketItems.addEventListener('click', event => {
+$(basketButton).on('click', () => basketDialog.showModal());
+$(basketItems).on('click', event => {
     const button = event.target.closest('button[data-index]');
     if (!button) return;
     const index = Number(button.dataset.index);
@@ -165,7 +165,7 @@ basketItems.addEventListener('click', event => {
     nextFocus.focus();
 });
 for (const dialog of [filterDialog, basketDialog]) {
-    dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close());
+    $(dialog).find('[data-close]').on('click', () => dialog.close());
 }
 
 renderProducts();

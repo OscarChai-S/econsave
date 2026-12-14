@@ -11,6 +11,7 @@
         <p>&copy; <?= date('Y') ?> Econsave Marketplace. Shop fresh, waste less.</p>
     </div>
 </footer>
+<script src="<?= BASE_URL ?>/assets/js/jquery-3.7.1.min.js"></script>
 <script src="<?= BASE_URL ?>/assets/js/main.js?v=<?= filemtime(dirname(APP_PATH) . '/public/assets/js/main.js') ?>"></script>
 </body>
 </html>

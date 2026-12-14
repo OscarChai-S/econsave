@@ -15,7 +15,7 @@ The apply command backs up the database privately, applies additive migration **
 
 Migration 012 belongs to the separately implemented public vendor-application flow. Migration 011 does not change vendor provisioning or recovery authorization.
 
-PHP requires mysqli, fileinfo and mbstring. Product photos do not require GD. Configure `upload_max_filesize=2M`, `post_max_size=16M`, and `max_file_uploads` of at least 6 for a full six-photo submission. Oversized requests can be rejected by PHP before the application reads them.
+PHP requires pdo_mysql, fileinfo and mbstring. Product photos do not require GD. Configure `upload_max_filesize=2M`, `post_max_size=16M`, and `max_file_uploads` of at least 6 for a full six-photo submission. Oversized requests can be rejected by PHP before the application reads them.
 
 PDFs reuse TCPDF already installed with XAMPP/phpMyAdmin, including its bundled DejaVu Sans fonts. The application discovers this relative to the loaded PHP configuration. On another server, install TCPDF with its dependencies and fonts and set `ECONSAVE_TCPDF_PATH` to its trusted absolute `tcpdf.php` path (or `tcpdf_path` in private local configuration). No remote PDF service is used. A missing library produces HTTP 503 with a useful return link, rather than a counterfeit PDF.
 

@@ -98,10 +98,10 @@ function recovery_reset() {
     $errors = [];
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verify();
-        $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
-        $confirm = is_string($_POST['confirm_password'] ?? null) ? $_POST['confirm_password'] : '';
+        $password = post_raw('password');
+        $confirm = post_raw('confirm_password');
         if (!$valid) $errors['form'] = 'This reset link expired or has already been used. Request a new link.';
-        if (strlen($password) < 8 || strlen($password) > 72 || !preg_match('/[A-Z]/', $password) || !preg_match('/[a-z]/', $password) || !preg_match('/\d/', $password)) $errors['password'] = 'Use 8 to 72 characters with an upper-case letter, a lower-case letter and a number.';
+        if ($error = account_password_error($password)) $errors['password'] = $error;
         if ($password !== $confirm) $errors['confirm_password'] = 'Passwords do not match.';
         if (!$errors) {
             $userId = (int)$rows[0]['user_id'];
@@ -160,13 +160,13 @@ function recovery_account_help() {
     $sent = false;
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verify();
-        foreach ($old as $key => $value) $old[$key] = post_str($key);
+        $old = post_fields(array_keys($old));
         $old['username'] = strtolower($old['username']);
         $old['contact_email'] = strtolower($old['contact_email']);
-        $old['contact_phone'] = preg_replace('/[\s-]/', '', $old['contact_phone']);
+        $old['contact_phone'] = normalize_phone($old['contact_phone']);
         if ($error = account_username_error($old['username'])) $errors['username'] = $error;
         if ($old['contact_email'] !== '' && ($error = email_validation_error($old['contact_email']))) $errors['contact_email'] = $error;
-        if ($old['contact_phone'] !== '' && !preg_match('/^(\+?60|0)1\d{8,9}$/D', $old['contact_phone'])) $errors['contact_phone'] = 'Enter a valid Malaysian mobile number.';
+        if ($old['contact_phone'] !== '' && ($error = phone_validation_error($old['contact_phone']))) $errors['contact_phone'] = $error;
         if (strlen($old['message']) < 20 || strlen($old['message']) > 2000) $errors['message'] = 'Describe your request in 20 to 2,000 characters. Never include a password.';
         if (!$errors) {
             $requesterHash = hash('sha256', $_SERVER['REMOTE_ADDR'] ?? '');

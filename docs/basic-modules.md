@@ -29,7 +29,7 @@ Checks include role/ownership denials, invalid member IDs, prepared member searc
 
 Verified on **November 3, 2026**: all **64 acceptance checks passed**, along with PHP syntax checks for **71 files**, Node syntax validation and `git diff --check`. Apache smoke checks returned 200 for login/recovery, redirected anonymous member-detail access to login, and returned 404 for private storage and application configuration paths. Temporary verification databases and tracked uploads were removed. These checks do not claim external mailbox delivery or a manual browser layout review.
 
-The harness requires Node.js, Windows PHP with native SMTP transport (`sendmail_path` unset), `mysqli`/`fileinfo`, and local MySQL permissions to create/drop its temporary databases. `ECONSAVE_PHP` overrides the PHP executable. `ECONSAVE_DB_HOST`, `ECONSAVE_DB_USER` and `ECONSAVE_DB_PASS` can override the default local connection. The harness chooses its own database names.
+The harness requires Node.js, Windows PHP with native SMTP transport (`sendmail_path` unset), `pdo_mysql`/`fileinfo`, and local MySQL permissions to create/drop its temporary databases. `ECONSAVE_PHP` overrides the PHP executable. `ECONSAVE_DB_HOST`, `ECONSAVE_DB_USER` and `ECONSAVE_DB_PASS` can override the default local connection. The harness chooses its own database names.
 
 ## Remaining deployment settings
 

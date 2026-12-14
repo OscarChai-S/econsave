@@ -6,15 +6,11 @@ function category_all() {
 }
 
 function category_find($id) {
-    $rows = db_query('SELECT * FROM categories WHERE id = ? LIMIT 1', 'i', [(int)$id]);
-    if ($rows === false) return false;
-    return $rows[0] ?? null;
+    return db_first('SELECT * FROM categories WHERE id = ? LIMIT 1', 'i', [(int)$id]);
 }
 
 function category_find_by_slug($slug) {
-    $rows = db_query('SELECT * FROM categories WHERE slug = ? LIMIT 1', 's', [$slug]);
-    if ($rows === false) return false;
-    return $rows[0] ?? null;
+    return db_first('SELECT * FROM categories WHERE slug = ? LIMIT 1', 's', [$slug]);
 }
 
 function category_create($name, $slug, $icon, $blurb, $top, $left) {

@@ -55,9 +55,7 @@
         </div>
         <?php if ($related): ?>
             <h2 class="related-title">More from <?= e($product['category_name']) ?></h2>
-            <div class="product-grid">
-                <?php foreach ($related as $p): require APP_PATH . '/views/partials/product_card.php'; endforeach; ?>
-            </div>
+            <?php render_product_grid($related); ?>
         <?php endif; ?>
     </div>
 </section>

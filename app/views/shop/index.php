@@ -54,7 +54,7 @@
                 <div class="filter-group">
                     <label id="shop-sort-label" for="shop-sort">Sort by</label>
                     <select id="shop-sort" name="sort">
-                        <?php foreach (['new' => 'Newest first', 'low' => 'Price: low to high', 'high' => 'Price: high to low', 'name' => 'Name A to Z'] as $key => $label): ?>
+                        <?php foreach (product_sort_options('Newest first') as $key => $label): ?>
                             <option value="<?= $key === 'new' ? '' : $key ?>" <?= $sort === $key ? 'selected' : '' ?>><?= $label ?></option>
                         <?php endforeach; ?>
                     </select>
@@ -77,9 +77,7 @@
                     <a class="btn" href="<?= BASE_URL ?>/shop">Clear filters</a>
                 </div>
             <?php else: ?>
-                <div class="product-grid">
-                    <?php foreach ($products as $p): require APP_PATH . '/views/partials/product_card.php'; endforeach; ?>
-                </div>
+                <?php render_product_grid($products); ?>
             <?php endif; ?>
 
             <?php if ($pages > 1): ?>

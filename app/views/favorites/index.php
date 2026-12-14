@@ -15,8 +15,6 @@
             </div>
             <?php require APP_PATH . '/views/partials/category_links.php'; ?>
         </div>
-        <div class="product-grid" data-favorites-grid <?= $products ? '' : 'hidden' ?>>
-            <?php foreach ($products as $p): require APP_PATH . '/views/partials/product_card.php'; endforeach; ?>
-        </div>
+        <?php render_product_grid($products, true); ?>
     </div>
 </section>

@@ -1,4 +1,4 @@
-// ---------- Mobile menu ----------
+// ---------- Shared form and navigation helpers ----------
 function enhanceFormAccessibility(root = document) {
     root.querySelectorAll('.field').forEach(field => {
         const input = field.querySelector('input:not([type="hidden"]), select, textarea');
@@ -24,25 +24,38 @@ function enhanceFormAccessibility(root = document) {
 }
 enhanceFormAccessibility();
 
+// Use delegation so confirmations work on forms added by live search or panel navigation.
+$(document).on('submit', 'form[data-confirm-message]', event => {
+    if (!window.confirm(event.currentTarget.dataset.confirmMessage)) event.preventDefault();
+});
+
+function isPlainClick(event) {
+    return !event.isDefaultPrevented() && event.button === 0
+        && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+}
+
+function setMobileMenuOpen(open) {
+    $('#nav').toggleClass('open', open);
+    $('.nav-toggle').attr('aria-expanded', String(open));
+}
+
+// ---------- Mobile menu ----------
 (function () {
     const toggle = document.querySelector('.nav-toggle');
     const nav = document.getElementById('nav');
     if (!toggle || !nav) return;
-    toggle.addEventListener('click', () => {
-        const open = nav.classList.toggle('open');
-        toggle.setAttribute('aria-expanded', open);
+    $(toggle).on('click', () => {
+        setMobileMenuOpen(!nav.classList.contains('open'));
     });
-    document.addEventListener('keydown', event => {
+    $(document).on('keydown', event => {
         if (event.key === 'Escape' && nav.classList.contains('open')) {
-            nav.classList.remove('open');
-            toggle.setAttribute('aria-expanded', 'false');
+            setMobileMenuOpen(false);
             toggle.focus();
         }
     });
-    document.addEventListener('click', event => {
+    $(document).on('click', event => {
         if (!nav.contains(event.target) && !toggle.contains(event.target)) {
-            nav.classList.remove('open');
-            toggle.setAttribute('aria-expanded', 'false');
+            setMobileMenuOpen(false);
         }
     });
 })();
@@ -55,7 +68,7 @@ enhanceFormAccessibility();
     }
     measure();
     if ('ResizeObserver' in window) new ResizeObserver(measure).observe(header);
-    window.addEventListener('resize', measure);
+    $(window).on('resize', measure);
     const home = document.getElementById('home');
     const categories = document.getElementById('categories');
     const nav = document.getElementById('nav');
@@ -67,18 +80,16 @@ enhanceFormAccessibility();
     }
 
     function navigate(section) {
-        nav.classList.remove('open');
-        document.querySelector('.nav-toggle')?.setAttribute('aria-expanded', 'false');
+        setMobileMenuOpen(false);
         window.scrollTo({
             top: sectionTop(section),
             behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
         });
     }
 
-    document.addEventListener('click', event => {
-        const link = event.target.closest('a[href]');
-        if (!link || event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-        const url = new URL(link.href);
+    $(document).on('click', 'a[href]', event => {
+        if (!isPlainClick(event)) return;
+        const url = new URL(event.currentTarget.href);
         const homeUrl = new URL(homeLink.href);
         if (url.origin !== homeUrl.origin || url.pathname.replace(/\/$/, '') !== homeUrl.pathname.replace(/\/$/, '') || url.search) return;
         if (url.hash && url.hash !== '#home' && url.hash !== '#categories') return;
@@ -86,11 +97,11 @@ enhanceFormAccessibility();
         if (url.href !== location.href) history.pushState(null, '', url.href);
         navigate(url.hash === '#categories' ? 'categories' : 'home');
     });
-    window.addEventListener('popstate', () => navigate(location.hash === '#categories' ? 'categories' : 'home'));
-    window.addEventListener('hashchange', () => navigate(location.hash === '#categories' ? 'categories' : 'home'));
+    $(window).on('popstate hashchange', () => navigate(location.hash === '#categories' ? 'categories' : 'home'));
 })();
 
-function showCartFeedback(message, type = 'ok') {
+// ---------- Shared cart and favorites helpers ----------
+function showFeedback(message, type = 'ok') {
     document.querySelectorAll('.toast').forEach(toast => toast.remove());
     const toast = document.createElement('div');
     toast.className = 'toast toast-' + (type === 'error' ? 'error' : 'ok');
@@ -101,15 +112,21 @@ function showCartFeedback(message, type = 'ok') {
     setTimeout(() => toast.remove(), 5200);
 }
 
-function updateCartBadge(count) {
-    document.querySelectorAll('[data-cart-count]').forEach(badge => {
+function updateCountBadge(selector, count, noun) {
+    document.querySelectorAll(selector).forEach(badge => {
         badge.textContent = count > 99 ? '99+' : count;
         badge.hidden = count === 0;
-        badge.setAttribute('aria-label', count + (count === 1 ? ' item' : ' items'));
+        badge.setAttribute('aria-label', count + ' ' + noun + (count === 1 ? '' : 's'));
     });
 }
 
-async function submitCartRequest(form, data) {
+const cartRequestOptions = {
+    keepalive: true,
+    invalidResponse: 'Your cart could not be confirmed. Check your cart or refresh the page before trying again.',
+    updateFailed: 'Your cart could not be updated. Please try again.'
+};
+
+async function submitJsonForm(form, data, { keepalive = false, invalidResponse, updateFailed }) {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
     try {
@@ -119,13 +136,13 @@ async function submitCartRequest(form, data) {
             credentials: 'same-origin',
             headers: { Accept: 'application/json' },
             signal: controller.signal,
-            keepalive: true
+            keepalive
         });
         if (!response.headers.get('content-type')?.includes('application/json')) {
-            throw new Error('Your cart could not be confirmed. Check your cart or refresh the page before trying again.');
+            throw new Error(invalidResponse);
         }
         const result = await response.json();
-        if (!response.ok || !result.ok) throw new Error(result.message || 'Your cart could not be updated. Please try again.');
+        if (!response.ok || !result.ok) throw new Error(result.message || updateFailed);
         return result;
     } finally {
         clearTimeout(timeout);
@@ -149,17 +166,13 @@ function validateQuantity(input) {
     return message;
 }
 
-document.addEventListener('input', event => {
-    if (event.target.matches('[data-quantity]')) validateQuantity(event.target);
-});
-document.addEventListener('change', event => {
-    if (event.target.matches('[data-quantity]')) validateQuantity(event.target);
+$(document).on('input change', '[data-quantity]', event => {
+    validateQuantity(event.currentTarget);
 });
 
-document.addEventListener('submit', async event => {
-    const form = event.target.closest('[data-cart-add]');
-    if (!form) return;
+$(document).on('submit', '[data-cart-add]', async event => {
     event.preventDefault();
+    const form = event.currentTarget;
     const quantity = form.querySelector('[data-quantity]');
     if (quantity && validateQuantity(quantity)) {
         quantity.reportValidity();
@@ -173,11 +186,11 @@ document.addEventListener('submit', async event => {
     button.textContent = 'Adding…';
     form.setAttribute('aria-busy', 'true');
     try {
-        const result = await submitCartRequest(form, data);
-        updateCartBadge(result.count);
-        showCartFeedback(result.message, result.type);
+        const result = await submitJsonForm(form, data, cartRequestOptions);
+        updateCountBadge('[data-cart-count]', result.count, 'item');
+        showFeedback(result.message, result.type);
     } catch (error) {
-        showCartFeedback(error.name === 'AbortError' || error instanceof TypeError
+        showFeedback(error.name === 'AbortError' || error instanceof TypeError
             ? 'Could not confirm your cart. Check your cart before trying again.'
             : error.message, 'error');
     } finally {
@@ -197,11 +210,7 @@ document.addEventListener('submit', async event => {
 
     function syncFavorites(ids) {
         const favorites = new Set(ids.map(String));
-        document.querySelectorAll('[data-favorites-badge]').forEach(badge => {
-            badge.textContent = favorites.size > 99 ? '99+' : favorites.size;
-            badge.hidden = favorites.size === 0;
-            badge.setAttribute('aria-label', favorites.size + (favorites.size === 1 ? ' favorite' : ' favorites'));
-        });
+        updateCountBadge('[data-favorites-badge]', favorites.size, 'favorite');
         document.querySelectorAll('[data-favorite-form]').forEach(form => {
             form.elements.favorite.value = favorites.has(form.dataset.favoriteId) ? '0' : '1';
         });
@@ -214,10 +223,9 @@ document.addEventListener('submit', async event => {
         });
     }
 
-    document.addEventListener('submit', async event => {
-        const form = event.target.closest('[data-favorite-form]');
-        if (!form) return;
+    $(document).on('submit', '[data-favorite-form]', async event => {
         event.preventDefault();
+        const form = event.currentTarget;
         const id = form.dataset.favoriteId;
         if (pending.has(id)) return;
         pending.add(id);
@@ -229,21 +237,11 @@ document.addEventListener('submit', async event => {
         let releaseMutation;
         mutationQueue = new Promise(resolve => { releaseMutation = resolve; });
         await previousMutation;
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 10000);
         try {
-            const response = await fetch(form.action, {
-                method: 'POST',
-                body: data,
-                credentials: 'same-origin',
-                headers: { Accept: 'application/json' },
-                signal: controller.signal
+            const result = await submitJsonForm(form, data, {
+                invalidResponse: 'Your favorites could not be confirmed. Refresh the page and try again.',
+                updateFailed: 'Your favorites could not be updated. Try again.'
             });
-            if (!response.headers.get('content-type')?.includes('application/json')) {
-                throw new Error('Your favorites could not be confirmed. Refresh the page and try again.');
-            }
-            const result = await response.json();
-            if (!response.ok || !result.ok) throw new Error(result.message || 'Your favorites could not be updated. Try again.');
             syncFavorites(result.favorites);
             const grid = document.querySelector('[data-favorites-grid]');
             const card = grid?.querySelector('[data-favorite-card="' + id + '"]');
@@ -258,13 +256,12 @@ document.addEventListener('submit', async event => {
                 document.querySelector('[data-favorites-count]').textContent = count ? count + (count === 1 ? ' favorite' : ' favorites') : '';
                 if (focused) (next || document.querySelector('[data-favorites-heading]')).focus();
             }
-            showCartFeedback(result.message);
+            showFeedback(result.message);
         } catch (error) {
-            showCartFeedback(error.name === 'AbortError' || error instanceof TypeError
+            showFeedback(error.name === 'AbortError' || error instanceof TypeError
                 ? 'Could not confirm your favorites. Refresh the page to check before trying again.'
                 : error.message, 'error');
         } finally {
-            clearTimeout(timeout);
             pending.delete(id);
             buttonsFor(id).forEach(button => { button.disabled = false; });
             form.removeAttribute('aria-busy');
@@ -282,21 +279,17 @@ document.addEventListener('submit', async event => {
     function setOpen(open) {
         panel.classList.toggle('open', open);
         btn.setAttribute('aria-expanded', open);
-        if (open) {
-            document.getElementById('nav')?.classList.remove('open');
-            document.querySelector('.nav-toggle')?.setAttribute('aria-expanded', 'false');
-        }
+        if (open) setMobileMenuOpen(false);
     }
-    btn.addEventListener('click', e => {
+    $(btn).on('click', e => {
         e.stopPropagation();
         setOpen(!panel.classList.contains('open'));
     });
     function closeIfOutside(e) {
         if (panel.classList.contains('open') && !panel.contains(e.target) && !btn.contains(e.target)) setOpen(false);
     }
-    document.addEventListener('click', closeIfOutside);
-    document.addEventListener('focusin', closeIfOutside);
-    document.addEventListener('keydown', e => {
+    $(document).on('click focusin', closeIfOutside);
+    $(document).on('keydown', e => {
         if (e.key === 'Escape' && panel.classList.contains('open')) { setOpen(false); btn.focus(); }
     });
 })();
@@ -313,7 +306,7 @@ document.addEventListener('submit', async event => {
     showPalette(saved);
     radios.forEach(r => {
         r.checked = (r.value === saved);
-        r.addEventListener('change', () => {
+        $(r).on('change', () => {
             if (r.value === 'default') document.documentElement.removeAttribute('data-cb');
             else document.documentElement.setAttribute('data-cb', r.value);
             try { localStorage.setItem('econsave_cb', r.value); } catch (e) {}
@@ -379,11 +372,11 @@ document.addEventListener('submit', async event => {
                 if (message && !firstServerError) firstServerError = input;
             });
         }
-        inputs.forEach(i => {
-            i.addEventListener('blur', () => check(form, i));
-            i.addEventListener('input', () => { if (i.hasAttribute('aria-invalid')) check(form, i); });
+        $(inputs).on('blur input', event => {
+            const input = event.currentTarget;
+            if (event.type === 'blur' || input.hasAttribute('aria-invalid')) check(form, input);
         });
-        form.addEventListener('submit', e => {
+        $(form).on('submit', e => {
             let firstBad = null;
             inputs.forEach(i => { if (!check(form, i) && !firstBad) firstBad = i; });
             if (firstBad) {
@@ -404,8 +397,9 @@ document.addEventListener('submit', async event => {
     if (!bar || !panels) return;
     const tabs = bar.querySelectorAll('a');
 
-    tabs.forEach(tab => tab.addEventListener('click', e => {
+    $(tabs).on('click', e => {
         e.preventDefault();
+        const tab = e.currentTarget;
         bar.dataset.active = tab.dataset.tab;
         tabs.forEach(t => {
             const active = t === tab;
@@ -414,17 +408,16 @@ document.addEventListener('submit', async event => {
         });
         history.replaceState(null, '', tab.href);
         document.title = tab.dataset.title;
-    }));
+    });
 })();
 
 // ---------- Sort menus send themselves when changed ----------
-document.addEventListener('change', e => {
-    const sel = e.target.closest('select[data-autosubmit]');
-    if (sel && sel.form) sel.form.submit();
+$(document).on('change', 'select[data-autosubmit]', event => {
+    event.currentTarget.form?.submit();
 });
 
 // ---------- Pop-ups (they use event delegation, so they keep working after a page part is swapped) ----------
-document.addEventListener('click', e => {
+$(document).on('click', e => {
     const open = e.target.closest('[data-open-dialog]');
     if (open) {
         const d = document.getElementById(open.dataset.openDialog);
@@ -496,7 +489,7 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
     if (optionsPanel) {
         const wide = matchMedia('(min-width: 861px)');
         if (wide.matches) optionsPanel.open = true;
-        wide.addEventListener('change', () => {
+        $(wide).on('change', () => {
             if (wide.matches) optionsPanel.open = true;
         });
     }
@@ -535,8 +528,8 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
             item.setAttribute('role', 'option');
             item.innerHTML = '<span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>';
             item.querySelector('span').textContent = option.textContent;
-            item.addEventListener('click', () => choose(index));
-            item.addEventListener('pointermove', () => setActive(index));
+            $(item).on('click', () => choose(index));
+            $(item).on('pointermove', () => setActive(index));
             menu.append(item);
             return item;
         });
@@ -584,11 +577,11 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
             sync();
             close();
             trigger.focus();
-            if (changed) select.dispatchEvent(new Event('input', { bubbles: true }));
+            if (changed) $(select).trigger('input');
         }
 
-        trigger.addEventListener('click', () => menu.hidden ? open() : close());
-        trigger.addEventListener('keydown', event => {
+        $(trigger).on('click', () => menu.hidden ? open() : close());
+        $(trigger).on('keydown', event => {
             if (event.key === 'Escape' || event.key === 'Tab') {
                 if (event.key === 'Escape' && !menu.hidden) event.preventDefault();
                 close();
@@ -621,14 +614,14 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
                 }
             }
         });
-        wrapper.addEventListener('focusout', event => {
+        $(wrapper).on('focusout', event => {
             if (!wrapper.contains(event.relatedTarget)) close();
         });
-        document.addEventListener('click', event => {
+        $(document).on('click', event => {
             if (!wrapper.contains(event.target)) close();
         });
-        window.addEventListener('resize', close);
-        select.addEventListener('change', sync);
+        $(window).on('resize', close);
+        $(select).on('change', sync);
         document.getElementById('shop-sort-label').htmlFor = trigger.id;
         select.hidden = true;
         sync();
@@ -672,7 +665,7 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
     }
     document.querySelectorAll('#shop-min, #shop-max').forEach(formatPrice);
     validatePriceRange(document.getElementById('shop-filters'));
-    document.getElementById('shop-price-dialog')?.addEventListener('close', () => {
+    $('#shop-price-dialog').on('close', () => {
         document.getElementById('shop-max')?.focus();
     });
 
@@ -739,7 +732,7 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
             retry.type = 'button';
             retry.className = 'btn-small';
             retry.textContent = 'Try again';
-            retry.addEventListener('click', () => refresh(url, targetSelector, scrollUp));
+            $(retry).on('click', () => refresh(url, targetSelector, scrollUp));
             const fallback = document.createElement('a');
             fallback.href = url;
             fallback.textContent = 'Open results as a page';
@@ -754,7 +747,7 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
         return target.form?.matches('[data-live]') ? target.form : target.closest('form[data-live]');
     }
 
-    document.addEventListener('input', e => {
+    $(document).on('input', e => {
         const form = liveForm(e.target);
         if (!form) return;
         ++token;
@@ -768,23 +761,19 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
         }, 250);
     });
 
-    function confirmPrice(event) {
-        if (event.target.id === 'shop-min' || event.target.id === 'shop-max') {
-            const form = liveForm(event.target);
-            if (!form) return;
-            if (confirmedPrices.get(event.target) === event.target.value && !event.target.validity.badInput) return;
-            clearTimeout(timer);
-            formatPrice(event.target);
-            if (validatePriceRange(form, true)) refresh(urlFor(form), form.dataset.live, false);
-        }
-    }
-    document.addEventListener('change', confirmPrice);
-    document.addEventListener('focusout', confirmPrice);
-
-    document.addEventListener('submit', event => {
-        const form = event.target.matches('form[data-live]') ? event.target : null;
+    $(document).on('change focusout', '#shop-min, #shop-max', event => {
+        const input = event.currentTarget;
+        const form = liveForm(input);
         if (!form) return;
+        if (confirmedPrices.get(input) === input.value && !input.validity.badInput) return;
+        clearTimeout(timer);
+        formatPrice(input);
+        if (validatePriceRange(form, true)) refresh(urlFor(form), form.dataset.live, false);
+    });
+
+    $(document).on('submit', 'form[data-live]', event => {
         event.preventDefault();
+        const form = event.currentTarget;
         clearTimeout(timer);
         form.querySelectorAll('#shop-min, #shop-max').forEach(formatPrice);
         if (!validatePriceRange(form, true)) return;
@@ -792,10 +781,10 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
     });
 
     // Filter chips (for example the role chips on the Users page) update the same list
-    document.addEventListener('click', e => {
-        const link = e.target.closest('a[data-live-link]');
-        if (!link || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    $(document).on('click', 'a[data-live-link]', e => {
+        if (!isPlainClick(e)) return;
         e.preventDefault();
+        const link = e.currentTarget;
         clearTimeout(timer);
         refresh(link.href, link.dataset.liveLink, link.hasAttribute('data-scroll'));
         const form = document.querySelector('form[data-live]');
@@ -829,7 +818,7 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
     }
 
     place(false);
-    window.addEventListener('resize', () => place(false));
+    $(window).on('resize', () => place(false));
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => place(false));
 
     let token = 0;
@@ -856,16 +845,16 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
         }
     }
 
-    nav.addEventListener('click', e => {
-        const link = e.target.closest('a');
-        if (!link || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    $(nav).on('click', 'a', e => {
+        if (!isPlainClick(e)) return;
         e.preventDefault();
+        const link = e.currentTarget;
         if (link.href === window.location.href) return;
         activate(link.href);
         load(link.href, true);
     });
 
-    window.addEventListener('popstate', () => {
+    $(window).on('popstate', () => {
         activate(window.location.href);
         load(window.location.href, false);
     });
@@ -879,7 +868,8 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
     status.hidden = false;
     const key = form.dataset.draftKey;
     const inputs = () => [...form.querySelectorAll('.qty-input')];
-    let baseline = Object.fromEntries(inputs().map(input => [input.name, input.value]));
+    const quantities = () => Object.fromEntries(inputs().map(input => [input.name, input.value]));
+    let baseline = quantities();
     let revision = form.dataset.draftVersion + JSON.stringify(baseline);
     let timer = null;
     let saving = false;
@@ -891,11 +881,16 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
     const dirty = () => inputs().some(input => input.value !== baseline[input.name]);
 
     function storeDraft() {
-        const quantities = Object.fromEntries(inputs().map(input => [input.name, input.value]));
         try {
-            if (dirty()) sessionStorage.setItem(key, JSON.stringify({ revision, quantities }));
+            if (dirty()) sessionStorage.setItem(key, JSON.stringify({ revision, quantities: quantities() }));
             else sessionStorage.removeItem(key);
         } catch (error) {}
+    }
+
+    function displayTotals(subtotal, delivery, total) {
+        document.querySelector('[data-cart-subtotal]').textContent = currency(subtotal);
+        document.querySelector('[data-cart-delivery]').textContent = delivery ? currency(delivery) : 'Free';
+        document.querySelector('[data-cart-total]').textContent = currency(total);
     }
 
     function preview() {
@@ -909,9 +904,7 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
         });
         const deliveryOutput = document.querySelector('[data-cart-delivery]');
         const delivery = subtotal > 0 && subtotal < Number(deliveryOutput.dataset.freeFrom) ? Number(deliveryOutput.dataset.fee) : 0;
-        document.querySelector('[data-cart-subtotal]').textContent = currency(subtotal);
-        deliveryOutput.textContent = delivery ? currency(delivery) : 'Free';
-        document.querySelector('[data-cart-total]').textContent = currency(subtotal + delivery);
+        displayTotals(subtotal, delivery, subtotal + delivery);
         const freeHint = document.querySelector('[data-cart-free-hint]');
         freeHint.hidden = subtotal >= Number(deliveryOutput.dataset.freeFrom);
         freeHint.textContent = 'Spend ' + currency(Math.max(0, Number(deliveryOutput.dataset.freeFrom) - subtotal)) + ' more for free delivery.';
@@ -933,7 +926,7 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
         }
 
         const data = new FormData(form);
-        const snapshot = Object.fromEntries(inputs().map(input => [input.name, input.value]));
+        const snapshot = quantities();
         const remove = removals[0];
         const checkout = checkoutRequested && !removals.length;
         if (remove) data.set('remove', remove);
@@ -949,7 +942,7 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
         form.setAttribute('aria-busy', 'true');
         let succeeded = false;
         try {
-            const result = await submitCartRequest(form, data);
+            const result = await submitJsonForm(form, data, cartRequestOptions);
             baseline = {};
             const itemIds = new Set(result.items.map(item => String(item.id)));
             form.querySelectorAll('[data-cart-item]').forEach(row => {
@@ -971,7 +964,7 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
             form.dataset.draftVersion = result.revision;
             unconfirmed = false;
             removals = removals.filter(id => id !== remove && itemIds.has(id));
-            updateCartBadge(result.count);
+            updateCountBadge('[data-cart-count]', result.count, 'item');
             const count = result.items.length;
             document.querySelector('[data-cart-description]').textContent = count
                 ? count + (count === 1 ? ' item in your cart.' : ' items in your cart.')
@@ -980,16 +973,14 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
                 document.querySelector('[data-cart-empty]').hidden = false;
                 document.querySelector('[data-cart-content]').remove();
                 try { sessionStorage.removeItem(key); } catch (error) {}
-                showCartFeedback(result.type === 'error' ? result.message : 'Your cart is empty.', result.type);
+                showFeedback(result.type === 'error' ? result.message : 'Your cart is empty.', result.type);
                 return;
             }
-            document.querySelector('[data-cart-subtotal]').textContent = currency(result.subtotal);
-            document.querySelector('[data-cart-delivery]').textContent = result.delivery ? currency(result.delivery) : 'Free';
-            document.querySelector('[data-cart-total]').textContent = currency(result.total);
+            displayTotals(result.subtotal, result.delivery, result.total);
             storeDraft();
             preview();
             status.textContent = result.message;
-            if (result.type === 'error') showCartFeedback(result.message, 'error');
+            if (result.type === 'error') showFeedback(result.message, 'error');
             succeeded = true;
             if (checkout) {
                 checkoutRequested = false;
@@ -1018,9 +1009,8 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
         });
     } catch (error) {}
     inputs().forEach(validateQuantity);
-    form.addEventListener('input', event => {
-        if (!event.target.matches('.qty-input')) return;
-        validateQuantity(event.target);
+    $(form).on('input', '.qty-input', event => {
+        validateQuantity(event.currentTarget);
         storeDraft();
         preview();
         clearTimeout(timer);
@@ -1030,14 +1020,14 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
             : inputs().map(validateQuantity).find(Boolean);
         if (form.checkValidity()) timer = setTimeout(save, 400);
     });
-    form.addEventListener('change', event => {
-        if (!event.target.matches('.qty-input')) return;
-        validateQuantity(event.target);
+    $(form).on('change', '.qty-input', event => {
+        validateQuantity(event.currentTarget);
         if (form.checkValidity()) save();
     });
-    form.addEventListener('submit', event => {
+    $(form).on('submit', event => {
         event.preventDefault();
-        const button = event.submitter;
+        // jQuery wraps the native SubmitEvent, which identifies the clicked button.
+        const button = event.originalEvent?.submitter;
         if (button?.name === 'remove') {
             if (!removals.includes(button.value)) removals.push(button.value);
             button.disabled = true;
@@ -1045,22 +1035,19 @@ document.querySelectorAll('dialog[data-open]').forEach(d => { if (d.showModal) d
         if (button?.name === 'intent' && button.value === 'checkout') checkoutRequested = true;
         save();
     });
-    retry.addEventListener('click', save);
+    $(retry).on('click', save);
     preview();
     if (dirty()) save();
 })();
 
-document.querySelectorAll('.product-gallery').forEach(gallery => {
-    const main = gallery.querySelector('[data-gallery-main]');
-    gallery.querySelectorAll('[data-gallery-photo]').forEach(link => {
-        link.addEventListener('click', event => {
-            const image = main?.querySelector('img');
-            if (!image) return;
-            event.preventDefault();
-            image.src = link.href;
-            image.alt = link.querySelector('img')?.alt || '';
-            gallery.querySelectorAll('[data-gallery-photo]').forEach(item => item.removeAttribute('aria-current'));
-            link.setAttribute('aria-current', 'true');
-        });
-    });
+$(document).on('click', '.product-gallery [data-gallery-photo]', event => {
+    const link = event.currentTarget;
+    const gallery = link.closest('.product-gallery');
+    const image = gallery.querySelector('[data-gallery-main] img');
+    if (!image) return;
+    event.preventDefault();
+    image.src = link.href;
+    image.alt = link.querySelector('img')?.alt || '';
+    $(gallery).find('[data-gallery-photo]').removeAttr('aria-current');
+    link.setAttribute('aria-current', 'true');
 });

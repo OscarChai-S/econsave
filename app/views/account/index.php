@@ -60,7 +60,7 @@ $full = (count($addresses) >= MAX_ADDRESSES);
                                 <button type="button" class="btn-outline" data-address-open data-id="<?= (int)$a['id'] ?>"
                                         data-label="<?= e($a['label']) ?>" data-recipient="<?= e($a['recipient']) ?>" data-phone="<?= e($a['phone']) ?>"
                                         data-line="<?= e($a['line']) ?>" data-city="<?= e($a['city']) ?>" data-postcode="<?= e($a['postcode']) ?>">Edit</button>
-                                <form method="post" action="<?= BASE_URL ?>/account/address_delete" class="inline" onsubmit="return confirm('Delete this address?');">
+                                <form method="post" action="<?= BASE_URL ?>/account/address_delete" class="inline" data-confirm-message="Delete this address?">
                                     <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="id" value="<?= (int)$a['id'] ?>">
                                     <button type="submit" class="btn-outline danger">Delete</button>
                                 </form>

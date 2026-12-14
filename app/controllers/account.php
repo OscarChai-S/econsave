@@ -15,11 +15,10 @@ function account_index() {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verify();
         if (post_str('form') === 'profile') {
-            $old['full_name'] = post_str('full_name');
-            $old['phone']     = post_str('phone');
-            $phone = preg_replace('/[\s-]/', '', $old['phone']);
-            if (!preg_match('/^\p{L}[\p{L}\s.\'-]{1,59}$/u', $old['full_name'])) $profileErrors['full_name'] = 'Enter your full name (2 to 60 letters).';
-            if (!preg_match('/^(\+?60|0)1\d{8,9}$/', $phone))                    $profileErrors['phone'] = 'Enter a valid Malaysian mobile number.';
+            $old = post_fields(['full_name', 'phone']);
+            $phone = normalize_phone($old['phone']);
+            if (!valid_person_name($old['full_name'])) $profileErrors['full_name'] = 'Enter your full name (2 to 60 letters).';
+            if ($error = phone_validation_error($phone)) $profileErrors['phone'] = $error;
             if (!$profileErrors) {
                 if (!user_update_profile($me['id'], $old['full_name'], $phone)) db_fail();
                 $_SESSION['user']['name'] = $old['full_name'];
@@ -45,13 +44,11 @@ function account_index() {
                 }
             }
         } elseif (post_str('form') === 'password') {
-            $current = is_string($_POST['current_password'] ?? null) ? $_POST['current_password'] : '';
-            $new     = is_string($_POST['new_password'] ?? null) ? $_POST['new_password'] : '';
-            $confirm = is_string($_POST['confirm_password'] ?? null) ? $_POST['confirm_password'] : '';
+            $current = post_raw('current_password');
+            $new     = post_raw('new_password');
+            $confirm = post_raw('confirm_password');
             if (!password_verify($current, $me['password_hash'])) $passwordErrors['current_password'] = 'That is not your current password.';
-            if (strlen($new) < 8 || strlen($new) > 72 || !preg_match('/[A-Z]/', $new) || !preg_match('/[a-z]/', $new) || !preg_match('/\d/', $new)) {
-                $passwordErrors['new_password'] = 'Use 8 to 72 characters with an upper-case letter, a lower-case letter and a number.';
-            }
+            if ($error = account_password_error($new)) $passwordErrors['new_password'] = $error;
             if ($confirm !== $new) $passwordErrors['confirm_password'] = 'Passwords do not match.';
             if (!$passwordErrors) {
                 $changeError = account_change_password($userId, $current, $new);
@@ -115,14 +112,13 @@ function account_address_save() {
     $next = (post_str('next') === 'checkout') ? 'checkout' : '';
     $back = '/account' . ($next ? '?next=checkout' : '') . '#addresses';
 
-    $data = ['label' => post_str('label'), 'recipient' => post_str('recipient'), 'phone' => post_str('phone'),
-             'line' => post_str('line'), 'city' => post_str('city'), 'postcode' => post_str('postcode')];
+    $data = post_fields(['label', 'recipient', 'phone', 'line', 'city', 'postcode']);
     $errors = address_validate($data);
     if ($errors) {
         $_SESSION['address_form'] = ['old' => $data + ['id' => $id], 'errors' => $errors];
         redirect($back);
     }
-    $data['phone'] = preg_replace('/[\s-]/', '', $data['phone']);
+    $data['phone'] = normalize_phone($data['phone']);
 
     if ($id > 0) {
         $existing = address_find($id, $userId);

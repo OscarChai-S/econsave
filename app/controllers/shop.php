@@ -5,7 +5,7 @@ function shop_index() {
     $q    = get_str('q');
     $slug = get_str('category');
     $sort = get_str('sort');
-    if (!in_array($sort, ['new', 'low', 'high', 'name'], true)) $sort = 'new';
+    if (!isset(product_sort_options()[$sort])) $sort = 'new';
     $min = get_str('min');
     $max = get_str('max');
     $min = is_numeric($min) && is_finite((float)$min) && $min >= 0 ? number_format((float)$min, 2, '.', '') : '';

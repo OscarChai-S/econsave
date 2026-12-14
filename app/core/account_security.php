@@ -38,8 +38,8 @@ function account_admin_lock($password = null) {
 function account_internal_errors($data) {
     $errors = [];
     if ($error = account_username_error($data['username'])) $errors['username'] = $error;
-    if (!preg_match('/^\p{L}[\p{L}\s.\'-]{1,59}$/u', $data['full_name'])) $errors['full_name'] = 'Enter the full name (2 to 60 letters).';
-    if (!preg_match('/^(\+?60|0)1\d{8,9}$/', $data['phone'])) $errors['phone'] = 'Enter a valid Malaysian mobile number.';
+    if (!valid_person_name($data['full_name'])) $errors['full_name'] = 'Enter the full name (2 to 60 letters).';
+    if ($error = phone_validation_error($data['phone'])) $errors['phone'] = $error;
     if ($data['contact_email'] !== '' && ($error = email_validation_error($data['contact_email']))) $errors['contact_email'] = $error;
     if (!in_array($data['delivery_method'], ['handoff', 'email'], true)) $errors['delivery_method'] = 'Choose a credential handoff method.';
     if ($data['delivery_method'] === 'email' && ($data['contact_email'] === '' || empty($data['contact_verified']))) {

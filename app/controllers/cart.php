@@ -1,17 +1,8 @@
 <?php
-function cart_wants_json() {
-    return strpos($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') !== false;
-}
-
 function cart_json_response($message, $type = 'ok', $status = 200, $checkout = false) {
     $cart = cart_details();
     if ($cart === false) db_fail();
-    http_response_code($status);
-    header('Content-Type: application/json; charset=utf-8');
-    header('Cache-Control: no-store');
-    echo json_encode([
-        'ok' => $status < 400,
-        'message' => $message,
+    json_response($message, $status, [
         'type' => $type,
         'count' => cart_count(),
         'revision' => $_SESSION['cart_draft_revision'] ?? '',
@@ -29,7 +20,16 @@ function cart_json_response($message, $type = 'ok', $status = 200, $checkout = f
         'total' => $cart['total'],
         'checkout' => $checkout && $cart['items'] ? BASE_URL . '/order/checkout' : null,
     ]);
-    exit;
+}
+
+function cart_feedback($message, $type = 'ok', $status = 200) {
+    if (wants_json()) cart_json_response($message, $type, $status);
+    notice($message, $type);
+    back_to('/cart');
+}
+
+function cart_valid_quantity($quantity) {
+    return is_string($quantity) && preg_match('/^[0-9]{1,2}$/D', $quantity) && (int)$quantity > 0;
 }
 
 // URL: /cart
@@ -46,17 +46,13 @@ function cart_do_add() {
     post_only();
     $id  = (int)post_str('id');
     $quantity = post_str('qty');
-    if (!preg_match('/^[0-9]{1,2}$/D', $quantity) || (int)$quantity < 1) {
-        cart_invalid_quantity();
-    }
+    if (!cart_valid_quantity($quantity)) cart_invalid_quantity();
     $qty = (int)$quantity;
 
     $p = product_find($id);
     if ($p === false) db_fail();
     if (!$p || $p['status'] !== 'live' || (int)$p['stock'] < 1) {
-        if (cart_wants_json()) cart_json_response('Sorry, that product is not available right now.', 'error', 409);
-        notice('Sorry, that product is not available right now.', 'error');
-        back_to('/cart');
+        cart_feedback('Sorry, that product is not available right now.', 'error', 409);
     }
 
     $want = (cart_raw()[$id] ?? 0) + $qty;
@@ -72,9 +68,7 @@ function cart_do_add() {
         if (!cart_set($id, $want)) db_fail();
         $message = 'Added "' . $p['name'] . '" to your cart.';
     }
-    if (cart_wants_json()) cart_json_response($message, $type);
-    notice($message, $type);
-    back_to('/cart');
+    cart_feedback($message, $type);
 }
 
 // Form post: change quantities, or remove one item (the Remove button sends its product id as "remove").
@@ -93,9 +87,7 @@ function cart_do_update() {
     } else {
         if (!is_array($quantities)) cart_invalid_quantity();
         foreach ($quantities as $quantity) {
-            if (!is_string($quantity) || !preg_match('/^[0-9]{1,2}$/D', $quantity) || (int)$quantity < 1) {
-                cart_invalid_quantity();
-            }
+            if (!cart_valid_quantity($quantity)) cart_invalid_quantity();
         }
         foreach ($quantities as $id => $q) {
             $productId = (int)$id;
@@ -106,26 +98,25 @@ function cart_do_update() {
             if (!cart_set($productId, $saved)) db_fail();
         }
     }
-    if (cart_wants_json()) {
+    $adjustmentMessage = 'Stock changed. We adjusted your quantities to what is available. Check your cart before continuing.';
+    $checkout = post_str('intent') === 'checkout';
+    if (wants_json()) {
         cart_json_response(
-            $adjusted ? 'Stock changed. We adjusted your quantities to what is available. Check your cart before continuing.' : 'Cart saved.',
+            $adjusted ? $adjustmentMessage : 'Cart saved.',
             $adjusted ? 'error' : 'ok',
             200,
-            !$adjusted && post_str('intent') === 'checkout'
+            !$adjusted && $checkout
         );
     }
     if ($adjusted) {
-        notice('Stock changed. We adjusted your quantities to what is available. Check your cart before continuing.', 'error');
+        notice($adjustmentMessage, 'error');
         redirect('/cart');
     }
-    if (post_str('intent') === 'checkout') redirect('/order/checkout');
+    if ($checkout) redirect('/order/checkout');
     notice('Cart quantities and totals saved.');
     redirect('/cart');
 }
 
 function cart_invalid_quantity() {
-    $message = 'Enter a whole-number quantity from 1 to 99, without decimals. Your saved cart has not changed.';
-    if (cart_wants_json()) cart_json_response($message, 'error', 422);
-    notice($message, 'error');
-    back_to('/cart');
+    cart_feedback('Enter a whole-number quantity from 1 to 99, without decimals. Your saved cart has not changed.', 'error', 422);
 }

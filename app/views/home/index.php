@@ -21,9 +21,7 @@
             <h2>New arrivals</h2>
             <a class="btn btn-ghost" href="<?= BASE_URL ?>/shop">View all products</a>
         </div>
-        <div class="product-grid">
-            <?php foreach ($arrivals as $p): require APP_PATH . '/views/partials/product_card.php'; endforeach; ?>
-        </div>
+        <?php render_product_grid($arrivals); ?>
     </div>
 </section>
 <?php endif; ?>

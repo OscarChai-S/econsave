@@ -24,8 +24,29 @@ function render($view, $data = []) {
     require APP_PATH . '/views/layouts/footer.php';
 }
 
+function product_sort_options($newestLabel = 'Newest') {
+    return ['new' => $newestLabel, 'low' => 'Price: low to high', 'high' => 'Price: high to low', 'name' => 'Name A to Z'];
+}
+
+function render_product_grid($products, $favorites = false) {
+    $csrf = csrf_token();
+    require APP_PATH . '/views/partials/product_grid.php';
+}
+
 function redirect($path) {
     header('Location: ' . BASE_URL . $path);
+    exit;
+}
+
+function wants_json() {
+    return strpos($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') !== false;
+}
+
+function json_response($message, $status = 200, $data = []) {
+    http_response_code($status);
+    header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo json_encode(['ok' => $status < 400, 'message' => $message] + $data);
     exit;
 }
 
@@ -56,6 +77,11 @@ function safe_return_path($path, $fallback = '/') {
         || strpos(rawurldecode($path), '//') === 0
         || preg_match('~^/auth/(login|register|logout|forgot|reset|change_password|owner_recovery|account_help)(?:[/?#]|$)~', $path)) return $fallback;
     return $path;
+}
+
+function remember_auth_destination() {
+    $next = get_str('next');
+    if ($next !== '') $_SESSION['auth_next'] = safe_return_path($next, '');
 }
 
 function auth_destination($consume = false) {
@@ -240,15 +266,21 @@ function can_buy($role) {
 
 function require_shopping_access() {
     if (empty($_SESSION['user']) || can_buy($_SESSION['user']['role'])) return;
-    if (strpos($_SERVER['HTTP_ACCEPT'] ?? '', 'application/json') !== false) {
-        http_response_code(403);
-        header('Content-Type: application/json; charset=utf-8');
-        header('Cache-Control: no-store');
-        echo json_encode(['ok' => false, 'message' => 'Only customer accounts can shop. Use your role dashboard to continue.']);
-        exit;
-    }
+    if (wants_json()) json_response('Only customer accounts can shop. Use your role dashboard to continue.', 403);
     home_forbidden(['customer']);
     exit;
+}
+
+function valid_person_name($name) {
+    return preg_match('/^\p{L}[\p{L}\s.\'-]{1,59}$/u', $name) === 1;
+}
+
+function normalize_phone($phone) {
+    return preg_replace('/[\s-]/', '', $phone);
+}
+
+function phone_validation_error($phone, $message = 'Enter a valid Malaysian mobile number.') {
+    return preg_match('/^(\+?60|0)1\d{8,9}$/D', $phone) ? null : $message;
 }
 
 function email_validation_error($email) {
@@ -343,10 +375,20 @@ function require_role($roles) {
     }
 }
 
-// A submitted text field as a trimmed string (empty if missing or not text).
-function post_str($key) {
+// Passwords need the exact submitted text, including surrounding spaces.
+function post_raw($key) {
     $value = $_POST[$key] ?? '';
-    return is_string($value) ? trim($value) : '';
+    return is_string($value) ? $value : '';
+}
+
+function post_str($key) {
+    return trim(post_raw($key));
+}
+
+function post_fields($keys) {
+    $fields = [];
+    foreach ($keys as $key) $fields[$key] = post_str($key);
+    return $fields;
 }
 
 // A database date-time as "24 Oct 2026".

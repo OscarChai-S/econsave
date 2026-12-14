@@ -10,6 +10,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { verifyAccountMigration, verifyAccountFlows } from './account-checks.mjs';
 import { verifySupportInbox } from './admin-support-checks.mjs';
+import { verificationQuery } from './verification-database.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const php = process.env.ECONSAVE_PHP || (process.platform === 'win32' ? 'C:\\xampp\\php\\php.exe' : 'php');
@@ -43,40 +44,7 @@ assert.equal(runtime.family, 'Windows', 'This harness requires Windows PHP nativ
 assert.equal(runtime.sendmail, false, 'Leave sendmail_path unset/commented out to keep verification on the loopback SMTP capture');
 const temporary = mkdtempSync(path.join(os.tmpdir(), 'econsave-verify-'));
 
-const bridge = `
-require getenv('ECONSAVE_APP_CONFIG');
-mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-$connection = new mysqli(DB_HOST, DB_USER, DB_PASS);
-$connection->set_charset('utf8mb4');
-$input = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
-if ($input['mode'] === 'script') {
-    $connection->multi_query($input['sql']);
-    do { if ($result = $connection->store_result()) $result->free(); }
-    while ($connection->more_results() && $connection->next_result());
-    echo json_encode(true);
-} else {
-    $connection->select_db(DB_NAME);
-    $statement = $connection->prepare($input['sql']);
-    $parameters = $input['parameters'] ?? [];
-    if ($parameters) {
-        $types = '';
-        foreach ($parameters as $parameter) $types .= is_int($parameter) ? 'i' : (is_float($parameter) ? 'd' : 's');
-        $statement->bind_param($types, ...$parameters);
-    }
-    $statement->execute();
-    $result = $statement->get_result();
-    echo json_encode($result ? $result->fetch_all(MYSQLI_ASSOC) : ['affected' => $statement->affected_rows, 'id' => $statement->insert_id]);
-}
-`;
-
-function query(sql, parameters = [], mode = 'query') {
-    const result = spawnSync(php, ['-r', bridge], {
-        env: environment, input: JSON.stringify({ sql, parameters, mode }), encoding: 'utf8',
-    });
-    if (result.error) throw result.error;
-    if (result.status !== 0) throw new Error(`Verification database operation failed: ${result.stderr}`);
-    return JSON.parse(result.stdout);
-}
+const query = verificationQuery(php, environment);
 
 function check(condition, label) {
     assert.ok(condition, label);
@@ -234,6 +202,21 @@ async function verifyAdminOrderPagination(admin, roles, memberId, orderNo) {
 try {
     const schema = readFileSync(path.join(root, 'database/setup/econsave.sql'), 'utf8');
     query(schema.replaceAll('econsave_db', database), [], 'script');
+    const driver = spawnSync(php, ['-r', `
+        require getenv('ECONSAVE_APP_CONFIG');
+        require APP_PATH . '/core/database.php';
+        if (!(db() instanceof PDO) || db()->getAttribute(PDO::ATTR_EMULATE_PREPARES)) exit(1);
+        if (!db_query('CREATE TEMPORARY TABLE driver_check (id INT AUTO_INCREMENT PRIMARY KEY, code VARCHAR(30) UNIQUE, price DECIMAL(8,2), qty INT) ENGINE=InnoDB')) exit(2);
+        if (!db_begin() || !db_query('INSERT INTO driver_check (code, price, qty) VALUES (?, ?, ?)', 'sdi', ['abc', 2.25, null])) exit(3);
+        if (db_insert_id() !== 1 || db_affected() !== 1) exit(4);
+        if (db_first('SELECT price, qty FROM driver_check WHERE id = ?', 'i', [1]) !== ['price' => '2.25', 'qty' => null]) exit(5);
+        if (db_query('INSERT INTO driver_check (code) VALUES (?)', 's', ['abc']) !== false || db_last_errno() !== 1062) exit(6);
+        db_rollback();
+        if (db_count('SELECT COUNT(*) FROM driver_check') !== 0 || db_first('SELECT * FROM driver_check') !== null) exit(7);
+    `], { env: environment, encoding: 'utf8', windowsHide: true });
+    check(driver.status === 0, driver.status === 0
+        ? 'native PDO prepares preserve decimals, nulls, insert IDs, row counts, duplicate errors and rollback'
+        : driver.stderr || 'PDO helper check failed at step ' + driver.status);
     const previous = schema.replace(/^\s*profile_photo\s+VARCHAR\(80\)\s+NULL,\r?\n/m, '');
     assert.notEqual(previous, schema);
     query(previous.replaceAll('econsave_db', upgradeDatabase), [], 'script');
@@ -618,12 +601,17 @@ require getenv('ECONSAVE_PUBLIC_DIR') . '/index.php';
         check(response.text.includes(guidance), `email validation explains how to correct ${invalidEmail}`);
     }
     const navigationPage = await member.request(`/product/detail/${productId}`);
+    const jquery = navigationPage.text.match(/<script src="([^"]+\/assets\/js\/jquery-[\d.]+\.min\.js)"/);
+    check(jquery && jquery[1].startsWith(base + '/') && jquery.index < navigationPage.text.indexOf('/assets/js/main.js')
+        && (await fetch(jquery[1])).ok, 'the local jQuery library loads before application handlers');
     const brandMarkup = existsSync(path.join(root, 'public/assets/images/logo.png'))
         ? `<img src="${base}/assets/images/logo.png" alt="Econsave">`
         : '<span class="brand-name">Econsave</span>';
     check(!navigationPage.text.includes('page-navigation') && navigationPage.text.includes(brandMarkup),
         'customer keeps the visible brand without the redundant back strip');
     const vendorPage = await roles.vendor.client.request('/vendor/products');
+    check(vendorPage.text.includes('data-confirm-message=') && !/\sonsubmit\s*=/i.test(vendorPage.text),
+        'product removal uses the shared confirmation handler');
     check(!vendorPage.text.includes('page-navigation') && vendorPage.text.includes('id="nav"')
         && vendorPage.text.includes(`href="${base}/sell"`),
         'vendor navigation and selling remain available without the back strip');

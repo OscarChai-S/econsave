@@ -47,7 +47,7 @@ $orderListPath = $orderRole === 'staff' ? '/staff/orders' : ($orderRole === 'adm
                     <div class="sum-row total"><span>Total</span><span><?= money($order['total']) ?></span></div>
                 </div>
                 <?php if ($order['status'] === 'pending' && (int)$order['user_id'] === (int)$_SESSION['user']['id']): ?>
-                    <form method="post" action="<?= BASE_URL ?>/order/cancel" class="box" onsubmit="return confirm('Cancel this order?');">
+                    <form method="post" action="<?= BASE_URL ?>/order/cancel" class="box" data-confirm-message="Cancel this order?">
                         <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="order_no" value="<?= e($order['order_no']) ?>">
                         <h2>Changed your mind?</h2>
                         <p>You can cancel while the order is still waiting to be packed.</p>

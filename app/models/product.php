@@ -11,9 +11,7 @@ function product_select() {
 }
 
 function product_find($id) {
-    $rows = db_query(product_select() . ' WHERE p.id = ? LIMIT 1', 'i', [(int)$id]);
-    if ($rows === false) return false;
-    return $rows[0] ?? null;
+    return db_first(product_select() . ' WHERE p.id = ? LIMIT 1', 'i', [(int)$id]);
 }
 
 // Several products at once. Returns [id => row] or false.
@@ -70,8 +68,7 @@ function product_count($f = []) {
     $types = '';
     $params = [];
     $where = product_filter_sql($f, $types, $params);
-    $rows = db_query('SELECT COUNT(*) AS n FROM products p WHERE ' . $where, $types, $params);
-    return $rows === false ? false : (int)$rows[0]['n'];
+    return db_count('SELECT COUNT(*) AS n FROM products p WHERE ' . $where, $types, $params);
 }
 
 // $d keys: vendor_id (or null), category_id, name, description, price, unit, stock, icon, image, status, review_note
@@ -109,12 +106,7 @@ function product_adjust_stock($id, $change) {
 
 // $vendorId: null = every product, number = that vendor's products
 function product_count_live($vendorId = null) {
-    if ($vendorId === null) {
-        $rows = db_query("SELECT COUNT(*) AS n FROM products WHERE status = 'live'");
-    } else {
-        $rows = db_query("SELECT COUNT(*) AS n FROM products WHERE status = 'live' AND vendor_id = ?", 'i', [(int)$vendorId]);
-    }
-    return $rows === false ? false : (int)$rows[0]['n'];
+    return product_count_status('live', $vendorId);
 }
 
 // Staff decision on a listing waiting for review: 'live' (approved) or 'rejected' (with a reason).
@@ -125,10 +117,7 @@ function product_set_review($id, $status, $note) {
 
 // How many products have this status. $vendorId: null = every product, number = that vendor's.
 function product_count_status($status, $vendorId = null) {
-    if ($vendorId === null) {
-        $rows = db_query('SELECT COUNT(*) AS n FROM products WHERE status = ?', 's', [$status]);
-    } else {
-        $rows = db_query('SELECT COUNT(*) AS n FROM products WHERE status = ? AND vendor_id = ?', 'si', [$status, (int)$vendorId]);
-    }
-    return $rows === false ? false : (int)$rows[0]['n'];
+    $sql = 'SELECT COUNT(*) FROM products WHERE status = ?';
+    if ($vendorId === null) return db_count($sql, 's', [$status]);
+    return db_count($sql . ' AND vendor_id = ?', 'si', [$status, (int)$vendorId]);
 }

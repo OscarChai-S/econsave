@@ -24,7 +24,7 @@
                                     <?php else: ?>
                                         <span class="hint">Edited by vendor</span>
                                     <?php endif; ?>
-                                    <form method="post" action="<?= BASE_URL ?>/<?= $_SESSION['user']['role'] === 'admin' ? 'admin/product_archive' : 'sell/archive' ?>" class="inline" onsubmit="return confirm('Remove this product from the shop?');">
+                                    <form method="post" action="<?= BASE_URL ?>/<?= $_SESSION['user']['role'] === 'admin' ? 'admin/product_archive' : 'sell/archive' ?>" class="inline" data-confirm-message="Remove this product from the shop?">
                                         <input type="hidden" name="csrf" value="<?= $csrf ?>"><input type="hidden" name="id" value="<?= (int)$p['id'] ?>">
                                         <input type="hidden" name="back" value="<?= e(current_path()) ?>">
                                         <button type="submit" class="link-btn danger">Remove</button>

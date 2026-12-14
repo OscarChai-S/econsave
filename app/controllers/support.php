@@ -9,7 +9,7 @@ function support_index() {
     $errors = [];
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verify();
-        foreach ($old as $key => $value) $old[$key] = post_str($key);
+        $old = post_fields(array_keys($old));
         $emailError = email_validation_error($old['email']);
         if ($emailError) $errors['email'] = $emailError;
         if (!array_key_exists($old['topic'], support_topics())) $errors['topic'] = 'Choose what you need help with.';

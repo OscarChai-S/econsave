@@ -36,7 +36,7 @@ Use an address you control. A successful transport submission means acceptance; 
 
 Use a loopback SMTP capture service and point the verification PHP process at it, for example with `-d SMTP=127.0.0.1 -d smtp_port=2526` on Windows. Leave `sendmail_path` unset/commented out for the native Windows SMTP transport. Do not pass `-d sendmail_path=`: on the verified Windows PHP build this returns success without contacting SMTP. These process options do not modify the installed `php.ini` or Apache.
 
-The repository's `scripts/verify-basic-modules.mjs` starts its own loopback SMTP capture and temporary PHP server, runs the real registration/login/reset routes against an isolated database, and deletes its fixtures afterward. It needs Node.js, Windows PHP with native SMTP transport and `mysqli`/`fileinfo`, and a running local MySQL account allowed to create and drop a temporary verification database. It uses no external mail service:
+The repository's `scripts/verify-basic-modules.mjs` starts its own loopback SMTP capture and temporary PHP server, runs the real registration/login/reset routes against an isolated database, and deletes its fixtures afterward. It needs Node.js, Windows PHP with native SMTP transport and `pdo_mysql`/`fileinfo`, and a running local MySQL account allowed to create and drop a temporary verification database. It uses no external mail service:
 
 ```powershell
 node econsave/scripts/verify-basic-modules.mjs

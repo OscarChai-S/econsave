@@ -1,6 +1,12 @@
-## Last Commited, 10 Nov 2026, 08:15 AM
-
 # XAMPP quick start (Windows)
+
+## What changed on 14 December 2026
+
+- The application, database upgrade scripts and verification suites now use PDO with native prepared statements. **Enable `pdo_mysql` in both Apache and command-line PHP.** This update requires no database schema changes or data reimport.
+- Frontend events now use the bundled jQuery 3.7.1 library. A shared handler confirms address deletion, order cancellation and product removal, including on dynamically updated pages.
+- Shared helpers now handle common database queries, form validation, login redirects, JSON responses and cart and favorites requests. Product grids, sorting controls, dashboard statistics and vendor order tables use shared templates.
+
+All 556 automated checks passed. Chrome testing covered all four account roles, mobile navigation, cart updates, checkout and order cancellation.
 
 ## Configure Apache
 
@@ -94,7 +100,9 @@ After registering, open **My account → Profile photo** to upload, replace or r
 
 Administrators can search/filter **Admin console → Users**, then select a name or **Details** to see contact information, account status, saved delivery addresses and recent orders. The assignment's Member role is named **Customer** in this application. Vendor and staff roles retain their existing access.
 
-Database connection defaults are compatible with the XAMPP quick start. Deployments and isolated checks can override `ECONSAVE_DB_HOST`, `ECONSAVE_DB_NAME`, `ECONSAVE_DB_USER` and `ECONSAVE_DB_PASS`.
+Enable PHP’s `pdo_mysql` extension in both Apache and CLI PHP. The PDO connection uses the XAMPP defaults. Deployments and isolated checks can override `ECONSAVE_DB_HOST` (host or host:port), `ECONSAVE_DB_NAME`, `ECONSAVE_DB_USER` and `ECONSAVE_DB_PASS`.
+
+The application and static previews load the bundled jQuery 3.7.1 before their scripts. Bind events with jQuery `.on()` in the external scripts. For a standard form confirmation, set `data-confirm-message` on the form. Keep the [jQuery license](public/assets/js/jquery-LICENSE.txt) with the distribution.
 
 Keep the stylesheet's `@charset "UTF-8";` declaration first and use CSS Unicode escapes for generated icons. Run `node econsave/scripts/verify-stylesheet-encoding.mjs` to check arrows, checkmarks and warnings under both UTF-8 and Windows-1252 decoding. For a browser reproduction, run the same command with `--serve` and open the printed loopback URL; its page deliberately uses Windows-1252 while loading the real stylesheet.
 

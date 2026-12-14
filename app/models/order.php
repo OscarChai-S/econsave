@@ -14,9 +14,8 @@ function order_create($userId, $ship, $items, $subtotal, $delivery, $total) {
     $liveSubtotal = 0.0;
     usort($items, function ($first, $second) { return (int)$first['id'] <=> (int)$second['id']; });
     foreach ($items as $item) {
-        $rows = db_query('SELECT * FROM products WHERE id = ? FOR UPDATE', 'i', [(int)$item['id']]);
-        if ($rows === false) { db_rollback(); return [null, db_error_message()]; }
-        $live = $rows[0] ?? null;
+        $live = db_first('SELECT * FROM products WHERE id = ? FOR UPDATE', 'i', [(int)$item['id']]);
+        if ($live === false) { db_rollback(); return [null, db_error_message()]; }
         if (!$live || $live['status'] !== 'live' || (int)$item['qty'] < 1 || (int)$item['qty'] > 99 || (int)$live['stock'] < (int)$item['qty']
             || (int)round((float)$live['price'] * 100) !== (int)round((float)$item['price'] * 100)) {
             db_rollback();
@@ -83,17 +82,13 @@ function order_create($userId, $ship, $items, $subtotal, $delivery, $total) {
 }
 
 function order_find_by_no($no) {
-    $rows = db_query('SELECT o.*, u.full_name AS customer FROM orders o JOIN users u ON u.id = o.user_id
+    return db_first('SELECT o.*, u.full_name AS customer FROM orders o JOIN users u ON u.id = o.user_id
                       WHERE o.order_no = ? LIMIT 1', 's', [$no]);
-    if ($rows === false) return false;
-    return $rows[0] ?? null;
 }
 
 function order_find($id) {
-    $rows = db_query('SELECT o.*, u.full_name AS customer FROM orders o JOIN users u ON u.id = o.user_id
+    return db_first('SELECT o.*, u.full_name AS customer FROM orders o JOIN users u ON u.id = o.user_id
                       WHERE o.id = ? LIMIT 1', 'i', [(int)$id]);
-    if ($rows === false) return false;
-    return $rows[0] ?? null;
 }
 
 function order_items($orderId) {
@@ -126,8 +121,7 @@ function orders_all($limit = 0, $q = '', $offset = 0) {
 
 function orders_all_count($q = '') {
     [$where, $types, $params] = orders_all_filter($q);
-    $rows = db_query('SELECT COUNT(*) AS n FROM orders o JOIN users u ON u.id = o.user_id' . $where, $types, $params);
-    return $rows === false ? false : (int)$rows[0]['n'];
+    return db_count('SELECT COUNT(*) AS n FROM orders o JOIN users u ON u.id = o.user_id' . $where, $types, $params);
 }
 
 function orders_all_filter($q) {
@@ -221,8 +215,8 @@ function sales_total($scope = 'all', $since = null) {
     $sql = "SELECT COALESCE(SUM(oi.price * oi.qty), 0) AS s FROM order_items oi
             JOIN orders o ON o.id = oi.order_id WHERE o.status <> 'cancelled' AND $cond";
     if ($since !== null) { $sql .= ' AND o.created_at >= ?'; $types .= 's'; $params[] = $since; }
-    $rows = db_query($sql, $types, $params);
-    return $rows === false ? false : (float)$rows[0]['s'];
+    $row = db_first($sql, $types, $params);
+    return $row ? (float)$row['s'] : false;
 }
 
 // Number of orders (with items in scope) that are in one of the given statuses.
@@ -232,19 +226,16 @@ function orders_count($scope, $statuses) {
     $marks = implode(',', array_fill(0, count($statuses), '?'));
     $types .= str_repeat('s', count($statuses));
     $params = array_merge($params, array_values($statuses));
-    $rows = db_query("SELECT COUNT(DISTINCT o.id) AS n FROM order_items oi JOIN orders o ON o.id = oi.order_id
+    return db_count("SELECT COUNT(DISTINCT o.id) AS n FROM order_items oi JOIN orders o ON o.id = oi.order_id
                       WHERE $cond AND o.status IN ($marks)", $types, $params);
-    return $rows === false ? false : (int)$rows[0]['n'];
 }
 
 function orders_count_all_since($since) {
-    $rows = db_query('SELECT COUNT(*) AS n FROM orders WHERE created_at >= ?', 's', [$since]);
-    return $rows === false ? false : (int)$rows[0]['n'];
+    return db_count('SELECT COUNT(*) AS n FROM orders WHERE created_at >= ?', 's', [$since]);
 }
 
 function orders_count_status($status) {
-    $rows = db_query('SELECT COUNT(*) AS n FROM orders WHERE status = ?', 's', [$status]);
-    return $rows === false ? false : (int)$rows[0]['n'];
+    return db_count('SELECT COUNT(*) AS n FROM orders WHERE status = ?', 's', [$status]);
 }
 
 // Best sellers: [name, sold].

@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { runInNewContext } from 'node:vm';
+import { verificationQuery } from './verification-database.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const php = process.env.ECONSAVE_PHP || (process.platform === 'win32' ? 'C:\\xampp\\php\\php.exe' : 'php');
@@ -27,32 +28,7 @@ function phpRun(code, input = '') {
     return result.stdout;
 }
 
-function query(sql, parameters = [], mode = 'query') {
-    return JSON.parse(phpRun(`
-require getenv('ECONSAVE_APP_CONFIG');
-mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
-$connection = new mysqli(DB_HOST, DB_USER, DB_PASS);
-$connection->set_charset('utf8mb4');
-$input = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
-if ($input['mode'] === 'script') {
-    $connection->multi_query($input['sql']);
-    do { if ($result = $connection->store_result()) $result->free(); }
-    while ($connection->more_results() && $connection->next_result());
-    echo json_encode(true);
-} else {
-    $connection->select_db(DB_NAME);
-    $statement = $connection->prepare($input['sql']);
-    $parameters = $input['parameters'];
-    if ($parameters) {
-        $types = '';
-        foreach ($parameters as $parameter) $types .= is_int($parameter) ? 'i' : 's';
-        $statement->bind_param($types, ...$parameters);
-    }
-    $statement->execute();
-    $result = $statement->get_result();
-    echo json_encode($result ? $result->fetch_all(MYSQLI_ASSOC) : ['id' => $statement->insert_id]);
-}`, JSON.stringify({ sql, parameters, mode })));
-}
+const query = verificationQuery(php, environment);
 
 function check(condition, label) {
     assert.ok(condition, label);
@@ -113,16 +89,12 @@ class Client {
 }
 
 async function verifyHeartRequests() {
-    const source = readFileSync(path.join(root, 'public/assets/js/main.js'), 'utf8').replace(/\r\n/g, '\n');
-    const start = source.indexOf('(function () {\n    const pending = new Set();');
-    const end = source.indexOf('// ---------- Settings pop-up', start);
-    assert.ok(start >= 0 && end > start);
+    const source = readFileSync(path.join(root, 'public/assets/js/main.js'), 'utf8');
     const forms = ['1', '2'].map(id => ({
         dataset: { favoriteId: id },
         elements: { favorite: { value: '1' } },
         action: '/favorites/update',
         attributes: {},
-        closest() { return this; },
         setAttribute(name, value) { this.attributes[name] = value; },
         removeAttribute(name) { delete this.attributes[name]; },
     }));
@@ -140,9 +112,22 @@ async function verifyHeartRequests() {
         attributes: {},
         setAttribute(name, value) { this.attributes[name] = value; },
     };
+    // Load the entire script so the real shared request and badge helpers run.
+    // Capture just the delegated handler for these forms, as jQuery would.
     let submit;
-    runInNewContext(source.slice(start, end), {
+    const context = {
+        window: {},
+        $(target) {
+            return {
+                on(event, selector, handler) {
+                    if (target === context.document && event === 'submit' && selector === '[data-favorite-form]') submit = handler;
+                    return this;
+                },
+            };
+        },
         document: {
+            documentElement: { dataset: {} },
+            getElementById() { return null; },
             querySelectorAll(selector) {
                 if (selector === '[data-favorite-form]') return forms;
                 if (selector === '[data-favorite-button]') return buttons;
@@ -150,7 +135,6 @@ async function verifyHeartRequests() {
                 return [];
             },
             querySelector() { return null; },
-            addEventListener(event, handler) { if (event === 'submit') submit = handler; },
         },
         FormData: class {
             constructor(form) {
@@ -161,10 +145,12 @@ async function verifyHeartRequests() {
         fetch(url, options) {
             return new Promise((resolve, reject) => requests.push({ options, resolve, reject }));
         },
-        showCartFeedback(message, type) { feedback.push({ message, type }); },
         AbortController, setTimeout, clearTimeout,
-    });
-    const event = form => ({ target: form, preventDefault() {} });
+    };
+    runInNewContext(source, context);
+    assert.equal(typeof submit, 'function');
+    context.showFeedback = (message, type) => { feedback.push({ message, type }); };
+    const event = form => ({ currentTarget: form, preventDefault() {} });
     const respond = (request, favorites) => request.resolve({
         ok: true,
         headers: { get() { return 'application/json'; } },
