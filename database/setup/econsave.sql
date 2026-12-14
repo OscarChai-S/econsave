@@ -65,9 +65,8 @@ CREATE TABLE categories (
     slug        VARCHAR(60)  NOT NULL UNIQUE,
     name        VARCHAR(60)  NOT NULL,
     icon        VARCHAR(16)  NOT NULL DEFAULT '🛒',
-    blurb       VARCHAR(160) NOT NULL DEFAULT '',
-    bubble_top  TINYINT UNSIGNED NOT NULL DEFAULT 50,   -- position of the bubble on the home image (%)
-    bubble_left TINYINT UNSIGNED NOT NULL DEFAULT 50
+    image       VARCHAR(80)  NULL,
+    blurb       VARCHAR(160) NOT NULL DEFAULT ''
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE products (
@@ -267,14 +266,14 @@ CREATE TABLE account_security_events (
     FOREIGN KEY (recovery_request_id) REFERENCES account_recovery_requests(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Starting categories (bubble positions match the first home page layout)
-INSERT INTO categories (id, slug, name, icon, blurb, bubble_top, bubble_left) VALUES
-(1, 'fresh-produce', 'Fresh produce',  '🥬', 'Vegetables and fruit, picked fresh.',       22, 18),
-(2, 'meat-seafood',  'Meat & seafood', '🐟', 'Poultry, meat and the day''s catch.',       18, 50),
-(3, 'dairy-eggs',    'Dairy & eggs',   '🥛', 'Milk, yoghurt and eggs for the fridge.',    30, 80),
-(4, 'bakery',        'Bakery',         '🍞', 'Breads and pastries baked daily.',          62, 26),
-(5, 'drinks',        'Drinks',         '🧃', 'Juices, water and everyday drinks.',        68, 56),
-(6, 'household',     'Household',      '🧺', 'Cleaning and eco-friendly home basics.',    58, 83);
+-- Starting categories
+INSERT INTO categories (id, slug, name, icon, blurb) VALUES
+(1, 'fresh-produce', 'Fresh produce',  '🥬', 'Vegetables and fruit, picked fresh.'),
+(2, 'meat-seafood',  'Meat & seafood', '🐟', 'Poultry, meat and the day''s catch.'),
+(3, 'dairy-eggs',    'Dairy & eggs',   '🥛', 'Milk, yoghurt and eggs for the fridge.'),
+(4, 'bakery',        'Bakery',         '🍞', 'Breads and pastries baked daily.'),
+(5, 'drinks',        'Drinks',         '🧃', 'Juices, water and everyday drinks.'),
+(6, 'household',     'Household',      '🧺', 'Cleaning and eco-friendly home basics.');
 
 -- Starting products (sold by Econsave itself)
 INSERT INTO products (category_id, name, description, price, unit, stock, icon) VALUES
